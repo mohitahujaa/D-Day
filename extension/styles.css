@@ -154,3 +154,9 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   border-top: 1px solid var(--line); margin-top: 8px;
 }
 .sticky-bar .primary { flex: 1; }
+
+/* Link back to the email / page a selection came from */
+.source-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0; }
+.source-row a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-row label.inline { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.source-link { margin-left: 6px; font-size: 12px; white-space: nowrap; text-decoration: none; }

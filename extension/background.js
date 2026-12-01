@@ -1,5 +1,5 @@
 // D-Day service worker: context menu + keyboard shortcut -> review window.
-import { cleanSelection, newId, putDraft, pruneDrafts } from "./common.js";
+import { cleanSelection, newId, putDraft, pruneDrafts, sourceFromTab } from "./common.js";
 
 const MENU_ID = "dday-add";
 
@@ -22,13 +22,13 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   // selectionText, which works even where scripts can't run (PDF viewer, etc.).
   let text = await readSelection(tab, info.frameId);
   if (!text || !text.trim()) text = info.selectionText || "";
-  await openReview(text);
+  await openReview(text, tab);
 });
 
 chrome.commands.onCommand.addListener(async (command, tab) => {
   if (command !== "add-selection") return;
   const text = await readSelection(tab, undefined);
-  await openReview(text || "");
+  await openReview(text || "", tab);
 });
 
 /** Reads only the user's current selection; never the rest of the page. */
@@ -58,12 +58,14 @@ async function readSelection(tab, frameId) {
   }
 }
 
-async function openReview(rawText) {
+async function openReview(rawText, tab) {
   const { text, truncated } = cleanSelection(rawText);
   const draft = {
     id: newId(),
     text,
     truncated,
+    source: sourceFromTab(tab), // the email/page it came from; linked in the event
+    link_source: true,
     created_at: Date.now(),
     reference_time: new Date().toISOString(),
     status: "new", // new | extracted | done

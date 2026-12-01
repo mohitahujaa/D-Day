@@ -3,7 +3,7 @@
 // needs a decision opens up. "Save N to Google Calendar" saves all selected.
 import {
   api, ApiError, getSettings, getDraft, putDraft, deleteDraft, el, newId,
-  safeCalendarLink, parseReminderList, serviceUrl,
+  safeCalendarLink, safeSourceLink, parseReminderList, serviceUrl,
 } from "./common.js";
 
 const EVENT_TYPES = ["deadline", "assignment", "exam", "meeting", "reminder", "other"];
@@ -187,6 +187,7 @@ function taskForApi(t) {
     reminders: t.reminders,
     include_source: !!t.include_source,
     source_text: t.include_source ? t.source_text : null,
+    source_link: draft.source && draft.link_source !== false ? draft.source : null,
   };
 }
 
@@ -438,6 +439,22 @@ async function finish() {
   $("save-all").hidden = true;
 }
 
+// ---------------------------------------------------------------- source
+function renderSourceLink() {
+  const href = safeSourceLink(draft.source);
+  const box = $("source-link");
+  box.hidden = !href;
+  if (!href) return;
+  const isMail = /^https:\/\/(mail\.google\.com|outlook\.)/.test(href);
+  const check = el("input", { type: "checkbox", checked: draft.link_source !== false,
+    onchange: (e) => { draft.link_source = e.target.checked; persist(); } });
+  box.replaceChildren(
+    el("span", { class: "muted small", text: isMail ? "From email: " : "From page: " }),
+    el("a", { href, target: "_blank", rel: "noopener noreferrer", class: "small",
+      text: draft.source.title || new URL(href).hostname }),
+    el("label", { class: "small inline" }, check, " Link it in the calendar event"));
+}
+
 // ---------------------------------------------------------------- init
 async function init() {
   settings = await getSettings();
@@ -451,6 +468,7 @@ async function init() {
   $("source").value = draft.text || "";
   $("source-len").textContent = String((draft.text || "").length);
   $("truncated").hidden = !draft.truncated;
+  renderSourceLink();
   $("source").addEventListener("input", (e) => {
     draft.text = e.target.value.slice(0, 20000);
     $("source-len").textContent = String(draft.text.length);

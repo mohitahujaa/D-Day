@@ -1,6 +1,6 @@
 import {
   api, el, getSettings, saveSettings, getDrafts, deleteDraft, newId, putDraft,
-  parseReminderList, serviceUrl, safeCalendarLink, nativeHost,
+  parseReminderList, serviceUrl, safeCalendarLink, nativeHost, sourceAnchor,
 } from "./common.js";
 
 const $ = (id) => document.getElementById(id);
@@ -105,7 +105,7 @@ async function loadUpcoming() {
         ? el("a", { href: link, target: "_blank", rel: "noopener noreferrer", text: ev.title })
         : el("span", { text: ev.title });
       const dot = el("span", { class: `dot area-dot area-${ev.area || "none"}`, title: ev.area || "" });
-      return el("div", { class: "status-line" }, el("span", { class: "upcoming-title" }, dot, title),
+      return el("div", { class: "status-line" }, el("span", { class: "upcoming-title" }, dot, title, sourceAnchor(ev.source)),
         el("span", { class: "muted small", text: formatWhen(ev) }));
     }));
   } catch (err) {

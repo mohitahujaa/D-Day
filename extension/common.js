@@ -203,6 +203,38 @@ export function safeCalendarLink(url) {
   return null;
 }
 
+/** Where a selection came from: the tab's address + title (http/https pages only). */
+export function sourceFromTab(tab) {
+  if (!tab || typeof tab.url !== "string") return null;
+  try {
+    const u = new URL(tab.url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    if (["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return null;
+    return { url: u.href.slice(0, 2048), title: (tab.title || "").slice(0, 300) };
+  } catch {
+    return null;
+  }
+}
+
+/** A source link that is safe to open (http/https only). */
+export function safeSourceLink(source) {
+  try {
+    const u = new URL(source && source.url);
+    if (u.protocol === "https:" || u.protocol === "http:") return u.href;
+  } catch { /* invalid */ }
+  return null;
+}
+
+/** Small "✉ Mail" / "↗ Page" link to the original email or page, or null. */
+export function sourceAnchor(source) {
+  const href = safeSourceLink(source);
+  if (!href) return null;
+  const mail = source.kind === "mail" || /^https:\/\/mail\.google\.com\/|^https:\/\/outlook\./.test(href);
+  const tip = mail ? `Open the source email${source.account ? ` (in ${source.account})` : ""}` : "Open the source page";
+  return el("a", { class: "source-link", href, target: "_blank", rel: "noopener noreferrer",
+    title: `${tip}: ${source.title || href}`, text: mail ? "✉ Mail" : "↗ Page" });
+}
+
 export function parseReminderList(text) {
   const parts = String(text || "").split(/[\s,]+/).filter(Boolean);
   const nums = parts.map((p) => Number(p));
