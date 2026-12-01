@@ -212,8 +212,11 @@ account therefore opens in that account even though the event is in your persona
 whatever order you are signed in. The device you click on must be signed in to that account;
 otherwise Google asks you to sign in. The account is read from Gmail's tab title. Outlook on the
 web links are kept as they are. Mail in desktop apps, and messages sent from the phone, have no link.
-On a phone the link opens Gmail in the browser (Google offers no link that opens one specific email
-in the Gmail app); sign in to that account in the phone's browser once.
+Phones: Gmail's mobile site can't open desktop message ids, so the event's link goes through
+`open.html` on the published share app. It sends phones to Gmail's mobile site and computers to
+desktop Gmail. The account and message id are in the link's `#` part, which browsers never send to
+the server. It opens in the phone's browser, because Google offers no link that opens one specific
+email in the Gmail app. Sign in to that account in the phone's browser once.
 
 Your selection and edits are kept in the extension's local storage until every card is saved
 or skipped, so a failure (service stopped, Ollama down, Google offline, sign-in expired) never
