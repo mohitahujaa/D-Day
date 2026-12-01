@@ -4,6 +4,17 @@ import {
 } from "./common.js";
 
 const $ = (id) => document.getElementById(id);
+
+// WhatsApp Web watcher settings (read by whatsapp.js)
+async function initWhatsApp() {
+  const { waWatch } = await chrome.storage.local.get({ waWatch: { enabled: false, chat: "" } });
+  $("wa-enabled").checked = !!waWatch.enabled;
+  $("wa-chat").value = waWatch.chat || "";
+  const save = () => chrome.storage.local.set({ waWatch: { enabled: $("wa-enabled").checked, chat: $("wa-chat").value.trim() } });
+  $("wa-enabled").addEventListener("change", save);
+  $("wa-chat").addEventListener("change", save);
+}
+initWhatsApp();
 let settings;
 
 function line(ok, label, detail) {

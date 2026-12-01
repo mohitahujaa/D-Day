@@ -111,7 +111,8 @@ def register(app: Flask, services: Services, calendar, error: Callable, ledger_p
             return error("empty_selection", "Paste a message first.", 400)
         if len(text) > 20000:
             return error("too_large", "Message is longer than 20,000 characters.", 413)
-        item_id = services.inbox.add("paste", text, reference_time=body().get("reference_time"))
+        source = "whatsapp" if body().get("source") == "whatsapp" else "paste"
+        item_id = services.inbox.add(source, text, reference_time=body().get("reference_time"))
         services.worker.enqueue(item_id)
         return jsonify({"ok": True, "id": item_id}), 201
 

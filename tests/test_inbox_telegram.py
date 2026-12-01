@@ -476,3 +476,9 @@ def test_share_setup_link_and_qr(app_client):
     # loaded like an <img>: no X-DDay-Client header, no Origin
     qr = app_client.get("/app/share-qr.svg", base_url="http://127.0.0.1:8765")
     assert qr.status_code == 200 and qr.mimetype == "image/svg+xml" and b"<svg" in qr.data
+
+
+def test_inbox_add_marks_whatsapp_source_only_when_asked(app_client, box):
+    a = call(app_client, "post", "/api/inbox", {"text": "Viva on Monday 10 AM", "source": "whatsapp"}).get_json()["id"]
+    b = call(app_client, "post", "/api/inbox", {"text": "Quiz Friday", "source": "telegram"}).get_json()["id"]
+    assert box.get(a)["source"] == "whatsapp" and box.get(b)["source"] == "paste"

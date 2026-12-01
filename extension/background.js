@@ -1,5 +1,5 @@
 // D-Day service worker: context menu + keyboard shortcut -> review window.
-import { cleanSelection, newId, putDraft, pruneDrafts, sourceFromTab } from "./common.js";
+import { api, cleanSelection, newId, putDraft, pruneDrafts, sourceFromTab } from "./common.js";
 
 const MENU_ID = "dday-add";
 
@@ -15,6 +15,17 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.runtime.onStartup.addListener(() => pruneDrafts());
+
+// WhatsApp Web watcher (whatsapp.js) -> local D-Day inbox.
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || msg.type !== "wa-import" || !sender.tab || !/^https:\/\/web\.whatsapp\.com\//.test(sender.url || "")) return false;
+  const text = typeof msg.text === "string" ? msg.text.trim().slice(0, 20000) : "";
+  if (!text) { reply({ ok: false, message: "Empty message." }); return false; }
+  api("/api/inbox", { method: "POST", body: { text, source: "whatsapp", reference_time: new Date().toISOString() }, autoStart: true })
+    .then(() => reply({ ok: true }))
+    .catch((err) => reply({ ok: false, message: err.message }));
+  return true; // reply asynchronously
+});
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== MENU_ID) return;
