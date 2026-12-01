@@ -199,6 +199,20 @@ Each extracted item becomes a card showing:
 * **Save to Google Calendar** / **Skip**, plus **Cancel** for the whole window, and
   **+ Add a task manually** if nothing was found
 
+### Link back to the source email
+
+The review window shows **From email: <subject>** for the mail you selected the text in, with a
+**Link it in the calendar event** box (on by default). The saved event then gets Google
+Calendar's clickable *source* link plus a `Source email:` line in its notes, and the dashboard
+(Upcoming, History) and toolbar popup show a **✉ Mail** link next to the task.
+
+Gmail links name the **account**, not its position in the browser
+(`mail.google.com/mail/u/you@college.edu/#inbox/…` instead of `/u/1/`). Mail read in a student
+account therefore opens in that account even though the event is in your personal calendar,
+whatever order you are signed in. The device you click on must be signed in to that account;
+otherwise Google asks you to sign in. The account is read from Gmail's tab title. Outlook on the
+web links are kept as they are. Mail in desktop apps, and messages sent from the phone, have no link.
+
 Your selection and edits are kept in the extension's local storage until every card is saved
 or skipped, so a failure (service stopped, Ollama down, Google offline, sign-in expired) never
 loses the task. The toolbar popup lists **Unsaved selections** so you can reopen them.
@@ -222,10 +236,10 @@ loses the task. The toolbar popup lists **Unsaved selections** so you can reopen
 | Data | Where it goes |
 |---|---|
 | Selected text | Extension local storage → local service → Ollama on `localhost`. **Never sent to Google or any AI service.** |
-| Page URL, title, other page content | Not read or stored. Only the selection is captured, and only when you invoke D-Day. |
-| On **Save** | Title, date/time, timezone, description, reminders (and the excerpt if you ticked it) → Google Calendar API |
+| Page URL and title | Read from the tab only when you invoke D-Day, to link the task back to the email or page. Other page content is never read. |
+| On **Save** | Title, date/time, timezone, description, reminders, the source link if ticked (just the link, never the email) and the excerpt if you ticked it → Google Calendar API |
 | OAuth tokens | DPAPI-encrypted file on your PC; never logged |
-| `created_events.json` | Event IDs/links and hashes, kept locally for duplicate detection |
+| `created_events.json` | Event IDs/links, source links and hashes, kept locally for duplicate detection and History |
 
 The service log records only request paths, status codes and text *lengths*.
 
