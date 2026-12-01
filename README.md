@@ -207,11 +207,13 @@ Calendar's clickable *source* link plus a `Source email:` line in its notes, and
 (Upcoming, History) and toolbar popup show a **✉ Mail** link next to the task.
 
 Gmail links name the **account**, not its position in the browser
-(`mail.google.com/mail/u/you@college.edu/#inbox/…` instead of `/u/1/`). Mail read in a student
+(`mail.google.com/mail/?authuser=you@college.edu#inbox/…` instead of `/u/1/`). Mail read in a student
 account therefore opens in that account even though the event is in your personal calendar,
 whatever order you are signed in. The device you click on must be signed in to that account;
 otherwise Google asks you to sign in. The account is read from Gmail's tab title. Outlook on the
 web links are kept as they are. Mail in desktop apps, and messages sent from the phone, have no link.
+On a phone the link opens Gmail in the browser (Google offers no link that opens one specific email
+in the Gmail app); sign in to that account in the phone's browser once.
 
 Your selection and edits are kept in the extension's local storage until every card is saved
 or skipped, so a failure (service stopped, Ollama down, Google offline, sign-in expired) never
