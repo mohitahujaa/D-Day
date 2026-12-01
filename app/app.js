@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 const AREAS = [["job", "Internship / Job"], ["work", "Work"], ["college", "College"], ["personal", "Personal"]];
 const AREA_LABEL = Object.fromEntries(AREAS);
-const SOURCE_LABEL = { telegram: "📱 Telegram", gtasks: "📱 Phone (Tasks)", paste: "📋 Pasted" };
+const SOURCE_LABEL = { telegram: "📱 Telegram", gtasks: "📱 Phone (Tasks)", paste: "📋 Pasted", whatsapp: "💬 WhatsApp" };
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
