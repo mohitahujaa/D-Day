@@ -1,6 +1,6 @@
 // Makes the share app installable and lets it open offline (messages are then queued).
-const CACHE = "dday-share-v2";
-const SHELL = ["./", "./index.html", "./app.js", "./style.css", "./manifest.webmanifest", "./icon192.png", "./icon512.png"];
+const CACHE = "dday-share-v3";
+const SHELL = ["./", "./index.html", "./app.js", "./style.css", "./manifest.webmanifest", "./icon192.png", "./icon512.png", "./open.html", "./open.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -16,7 +16,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return; // Google APIs: never cached
   // Shares arrive as ./?text=...; always serve the app shell for the start page.
-  const isPage = e.request.mode === "navigate";
+  const isPage = e.request.mode === "navigate" && /\/(index\.html)?$/.test(url.pathname);
   e.respondWith(
     fetch(e.request)
       .then((resp) => {

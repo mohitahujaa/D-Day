@@ -40,3 +40,5 @@ button.link { border: none; background: none; color: var(--accent); padding: 8px
   border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
 details { margin-top: 28px; }
 details ol { padding-left: 20px; }
+a.button { display: block; text-align: center; margin-top: 10px; padding: 12px 16px; border-radius: 10px;
+  border: 1px solid var(--line); color: var(--accent); text-decoration: none; font-weight: 600; }
