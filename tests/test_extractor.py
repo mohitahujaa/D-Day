@@ -167,3 +167,30 @@ def test_legacy_extract_obligations_reports_errors():
     with mock.patch("extractor.requests.post", side_effect=requests.exceptions.ConnectionError()):
         res = extractor.extract_obligations("hi")
     assert res["success"] is False and res["error_code"] == "ollama_unavailable"
+
+
+def test_warm_up_uses_same_options_and_keep_alive(monkeypatch):
+    import extractor as ex
+    sent = {}
+
+    class R:
+        status_code = 200
+
+    def fake_post(url, json=None, timeout=None):
+        sent.update(json)
+        return R()
+
+    monkeypatch.setattr(ex.requests, "post", fake_post)
+    assert ex.warm_up() is True
+    assert sent["system"] == ex.SYSTEM_PROMPT and sent["keep_alive"] == ex.KEEP_ALIVE
+    assert sent["options"]["num_ctx"] == ex.MODEL_OPTIONS["num_ctx"] and sent["options"]["num_predict"] == 1
+
+
+def test_warm_up_without_ollama_is_harmless(monkeypatch):
+    import extractor as ex
+
+    def down(*a, **k):
+        raise ex.requests.exceptions.ConnectionError()
+
+    monkeypatch.setattr(ex.requests, "post", down)
+    assert ex.warm_up() is False

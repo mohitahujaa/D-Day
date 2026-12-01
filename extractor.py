@@ -19,6 +19,12 @@ OLLAMA_BASE_URL = os.environ.get("DDAY_OLLAMA_URL", "http://localhost:11434").rs
 OLLAMA_URL = OLLAMA_BASE_URL + "/api/generate"
 MODEL = os.environ.get("DDAY_MODEL", "qwen3:1.7b")
 TIMEOUT_SECONDS = float(os.environ.get("DDAY_OLLAMA_TIMEOUT", "120"))
+# How long Ollama keeps the model in RAM after the last request (~2 GB). Reloading
+# it and re-reading the instructions costs ~35 s on a laptop CPU, so keep it a while;
+# turning D-Day off unloads it straight away.
+KEEP_ALIVE = os.environ.get("DDAY_KEEP_ALIVE", "2h")
+# Same options for every request: a different num_ctx would make Ollama reload the model.
+MODEL_OPTIONS = {"temperature": 0, "num_ctx": 6144, "num_predict": 1200}
 
 ALLOWED_TYPES = {"DEADLINE", "EVENT", "TASK"}
 ALLOWED_APPLICABILITY = {"explicit", "potential", "unclear"}
@@ -170,8 +176,8 @@ def call_ollama(prompt: str, model: str = None, timeout: float = None,
         "stream": False,
         "think": False,
         "format": OUTPUT_SCHEMA if use_schema else "json",
-        "options": {"temperature": 0, "num_ctx": 6144, "num_predict": 1200},
-        "keep_alive": "10m",
+        "options": MODEL_OPTIONS,
+        "keep_alive": KEEP_ALIVE,
     }
     start = time.perf_counter()
     try:
@@ -207,6 +213,28 @@ def call_ollama(prompt: str, model: str = None, timeout: float = None,
     if data.get("error"):
         raise OllamaUnavailable(f"Ollama error: {str(data['error'])[:200]}")
     return str(data.get("response", "")).strip(), elapsed
+
+
+def warm_up(model: str = None, url: str = None, timeout: float = 300) -> bool:
+    """Load the model and pre-read the system prompt, so the first real request is fast.
+
+    Ollama reuses the processed prompt prefix (the system prompt) for the next
+    request with the same model and options. Returns True when the model answered.
+    """
+    payload = {
+        "model": model or MODEL,
+        "system": SYSTEM_PROMPT,
+        "prompt": ".",
+        "stream": False,
+        "think": False,
+        "options": {**MODEL_OPTIONS, "num_predict": 1},
+        "keep_alive": KEEP_ALIVE,
+    }
+    try:
+        resp = requests.post(url or OLLAMA_URL, json=payload, timeout=timeout)
+        return resp.status_code == 200
+    except requests.exceptions.RequestException:
+        return False
 
 
 # ---------------------------------------------------------------------------

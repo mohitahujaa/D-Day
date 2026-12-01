@@ -27,6 +27,7 @@ import os
 import re
 import sys
 import threading
+import time
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -309,6 +310,13 @@ def create_app(config: Optional[Config] = None, extract_fn=None, calendar=None,
     return app
 
 
+def _warm_model() -> None:
+    started = time.perf_counter()
+    ok = extractor.warm_up()
+    log.info("model warm-up %s in %.1fs", "done" if ok else "skipped (Ollama not reachable)",
+             time.perf_counter() - started)
+
+
 def main():
     config = Config()
     os.makedirs(config.data_dir, exist_ok=True)
@@ -320,6 +328,8 @@ def main():
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
     app = create_app(config)
     app.config["DDAY_SERVICES"].start()  # inbox worker + Telegram polling
+    # Load the model in the background now, so the first "Add to D-Day" doesn't wait ~35 s.
+    threading.Thread(target=_warm_model, name="dday-warmup", daemon=True).start()
     print(f"D-Day service on http://{config.host}:{config.port}  (data: {config.data_dir})")
     print(f"Dashboard: http://{config.host}:{config.port}/app")
     print(f"Model: {extractor.MODEL} via {extractor.OLLAMA_BASE_URL}")
