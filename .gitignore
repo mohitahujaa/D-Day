@@ -30,3 +30,6 @@ eval/results/
 .idea/
 Thumbs.db
 .DS_Store
+
+# ---- Android build output (contains the OAuth client copied at build time)
+android/build/
