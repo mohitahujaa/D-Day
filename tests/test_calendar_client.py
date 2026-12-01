@@ -410,3 +410,43 @@ def test_payload_area_colour_and_tag():
     assert "colorId" not in cc.build_event_payload(TASK_MEETING)["event"]
     with pytest.raises(cc.InvalidTask):
         cc.build_event_payload({**TASK_MEETING, "area": "fun"})
+
+
+GMAIL_SOURCE = {"url": "https://mail.google.com/mail/u/1/#inbox/FMfcgzQXJWDsKmGcZbHbJcVrNnBkQKhT",
+                "title": "Placement Drive - me@college.edu - College Mail"}
+
+
+def test_payload_links_the_source_mail():
+    built = cc.build_event_payload({**TASK_MEETING, "source_link": GMAIL_SOURCE})
+    ev = built["event"]
+    assert ev["source"] == {"title": "Placement Drive",
+                            "url": "https://mail.google.com/mail/u/me@college.edu/#inbox/FMfcgzQXJWDsKmGcZbHbJcVrNnBkQKhT"}
+    assert "Source email (opens in me@college.edu): https://mail.google.com/mail/u/me@college.edu/" in ev["description"]
+    assert built["source"]["kind"] == "mail"
+
+
+def test_payload_ignores_bad_source_link():
+    ev = cc.build_event_payload({**TASK_MEETING, "source_link": {"url": "javascript:alert(1)"}})["event"]
+    assert "source" not in ev and "Source" not in ev["description"]
+
+
+def test_created_event_keeps_source_in_history(client, tmp_path):
+    c, http = client
+    http.request.return_value = FakeResp(200, CREATED)
+    res = c.create_event({**TASK_ALL_DAY, "source_link": GMAIL_SOURCE}, None, "key-src-0001")
+    assert res["source"]["account"] == "me@college.edu"
+    assert http.request.call_args.kwargs["json"]["source"]["url"].startswith("https://mail.google.com/mail/u/me@")
+    data = json.load(open(tmp_path / "ledger.json", encoding="utf-8"))
+    assert data["by_key"]["key-src-0001"]["source"]["kind"] == "mail"
+
+
+def test_list_upcoming_returns_source(client):
+    c, http = client
+    http.request.return_value = FakeResp(200, {"items": [
+        {"id": "a", "summary": "Drive", "start": {"date": "2026-12-01"}, "end": {"date": "2026-12-02"},
+         "source": {"title": "Placement Drive", "url": "https://mail.google.com/mail/u/me@college.edu/#inbox/FMfcgzQXJWDsKmGcZbHbJcVrNnBkQKhT"}},
+        {"id": "b", "summary": "Lab", "start": {"date": "2026-12-01"}, "end": {"date": "2026-12-02"}},
+    ]})
+    a, b = c.list_upcoming()
+    assert a["source"]["kind"] == "mail" and a["source"]["account"] == "me@college.edu"
+    assert b["source"] is None

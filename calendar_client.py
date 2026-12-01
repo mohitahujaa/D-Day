@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+import source_link
 from token_store import TokenStore
 
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"
@@ -403,6 +404,11 @@ def build_event_payload(task: Dict[str, Any], settings: Optional[Dict[str, Any]]
         reminders = _parse_reminders(task.get("reminders", s["reminders_timed"]))
         when_label = f"{start_dt.strftime('%a %d %b %Y, %H:%M')}–{end_dt.strftime('%H:%M')} ({tz_name})"
 
+    link = source_link.normalize(task.get("source_link"))
+    if link:
+        parts.append(source_link.describe(link))
+        event["source"] = {"title": link["title"], "url": link["url"]}
+
     parts.append("Added with D-Day")
     event["description"] = "\n\n".join(parts)
     event["reminders"] = {"useDefault": False,
@@ -411,7 +417,7 @@ def build_event_payload(task: Dict[str, Any], settings: Optional[Dict[str, Any]]
     if area:
         event["colorId"] = AREA_COLORS[area]
         event["extendedProperties"]["private"]["ddayArea"] = area
-    return {"event": event, "when": when_label, "timezone": tz_name, "all_day": all_day}
+    return {"event": event, "when": when_label, "timezone": tz_name, "all_day": all_day, "source": link}
 
 
 def event_id_for(idempotency_key: str, attempt: int = 0) -> str:
@@ -589,6 +595,8 @@ class CalendarClient:
                 "summary": event["summary"],
                 "created_at": time_mod.time(),
             }
+            if built.get("source"):
+                entry["source"] = built["source"]
             self.ledger.record(idempotency_key, fp, entry)
             return {**entry, "status": status}
 
@@ -626,6 +634,7 @@ class CalendarClient:
                 "event_type": ((ev.get("extendedProperties") or {}).get("private") or {}).get("ddayType"),
                 "area": ((ev.get("extendedProperties") or {}).get("private") or {}).get("ddayArea"),
                 "html_link": ev.get("htmlLink"),
+                "source": source_link.normalize(ev.get("source")),
             })
         return out
 
