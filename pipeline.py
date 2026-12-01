@@ -270,7 +270,8 @@ def _shorten(s: str, limit: int) -> str:
 # Reference / candidate ids ("BTS-E-261201-XB6FSB", "REQ12345"): never useful in a title.
 _REF_CODE_RE = re.compile(r"\s*(?:[-–:|(#]\s*)?\b(?=[A-Z0-9-]{8,}\b)(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])"
                           r"(?:[A-Z0-9]+(?:-[A-Z0-9]+)+|[A-Z0-9]{8,})\b\)?")
-_NAME = r"((?:[A-Z][A-Za-z0-9&'.]*[A-Za-z0-9&])(?:[ \t]+(?:[A-Z][A-Za-z0-9&'.]*[A-Za-z0-9&]|&|of)){0,4})"
+# A name may continue across one line break (wrapped email text: "Complied\nAI").
+_NAME = r"((?:[A-Z][A-Za-z0-9&'.]*[A-Za-z0-9&])(?:(?:[ \t]+|[ \t]*\r?\n[ \t]*)(?:[A-Z][A-Za-z0-9&'.]*[A-Za-z0-9&]|&|of)){0,4})"
 _COMPANY_CUES = [
     # Cue words in any case; the name itself must be capitalised (case-sensitive).
     (re.compile(r"\b(?i:greetings|regards|message|invitation|wishes|hello)\s+(?i:from)\s+(?i:the\s+)?" + _NAME), 4),
@@ -342,6 +343,44 @@ def find_company(text: str) -> Optional[str]:
         scores[key] += min(3, len(re.findall(r"\b" + re.escape(key) + r"\b", text, re.I)) - 1)
     best = max(scores, key=lambda k: scores[k])
     return shown[best] if scores[best] >= 3 else None
+
+
+# "Your application has moved to the next step": the reader already applied, so an
+# "Apply ..." title is wrong; name the step they must do now.
+_ALREADY_APPLIED_RE = re.compile(
+    r"\byour\s+application\b[^.!?\n]{0,120}?\b(?:has\s+)?(?:moved|moving|progressed|advanced|been\s+shortlisted|"
+    r"been\s+selected|cleared|passed)\b|\byou\s+(?:have\s+been|are|were|'ve\s+been)\s+(?:shortlisted|selected)\b|"
+    r"\b(?:moving|moved|move)\s+(?:you\s+)?(?:on\s+)?to\s+the\s+next\s+(?:step|stage|round)\b|"
+    r"\bnext\s+(?:step|stage|round)\s+(?:of|in)\s+(?:the|our|your)\s+(?:hiring|recruitment|selection|interview)",
+    re.I)
+_JOBISH_RE = re.compile(r"\b(?:role|position|internship|intern|job|candidate|candidature|interview|hiring|"
+                        r"recruitment|engineer|developer|analyst|trainee)\b", re.I)
+_NEXT_STEPS = [
+    (re.compile(r"\bfeedback\b|\btell us (?:honestly )?what you (?:found|think)", re.I), "Send {thing}feedback"),
+    (re.compile(r"\b(?:online|coding|aptitude|technical)\s+(?:test|assessment)|\bassessment\b|hacker(?:rank|earth)|"
+                r"\btest link\b|\bcodility\b|\bmettl\b", re.I), "Complete online assessment"),
+    (re.compile(r"\btake[- ]home\b|\bcase study\b|\bassignment\b|\bproject task\b", re.I), "Submit take-home assignment"),
+    (re.compile(r"\b(?:book|schedule|pick|choose|select)\b[^.!?\n]{0,40}\b(?:slot|time)\b|\bcalendly\b", re.I),
+     "Book interview slot"),
+    (re.compile(r"\binterview\b", re.I), "Attend interview"),
+    (re.compile(r"\bvideo\b", re.I), "Record video introduction"),
+    (re.compile(r"\bdocuments?\b", re.I), "Submit documents"),
+    (re.compile(r"\bform\b", re.I), "Fill application form"),
+]
+
+
+def already_applied(text: str) -> bool:
+    return bool(_ALREADY_APPLIED_RE.search(text or "")) and bool(_JOBISH_RE.search(text or ""))
+
+
+def next_step_title(text: str) -> str:
+    """Title for the step a candidate must do now, from the message's own words."""
+    for rx, title in _NEXT_STEPS:
+        if rx.search(text):
+            thing = "website " if re.search(r"\bwebsite\b", text, re.I) else (
+                "product " if re.search(r"\bproduct\b", text, re.I) else "")
+            return title.format(thing=thing)
+    return "Complete next hiring step"
 
 
 def strip_reference_codes(title: str) -> str:
@@ -711,6 +750,10 @@ def build_task(item: Dict[str, Any], an: Analysis, timezone: str, untimed_deadli
         title = m.group(1)[:1].upper() + m.group(1)[1:]  # "Submit dentist appointment" -> "Dentist appointment"
     area = infer_area(item, excerpt, an.text)
     title = strip_reference_codes(title)
+    generic = re.match(r"(apply|reply|respond|get back|follow up)\b", title, re.I) or re.search(r"\bapplication\b", title, re.I)
+    next_step = bool(generic) and already_applied(an.text)
+    if next_step:
+        title, area = next_step_title(an.text), "job"
     if area == "job":
         title = add_company(title, an.text)
     if event_type == "assignment" and re.match(r"(apply|register|pay|book|enrol|enroll)\b", title, re.I):
@@ -746,6 +789,7 @@ def build_task(item: Dict[str, Any], an: Analysis, timezone: str, untimed_deadli
         "ambiguities": ambiguities,
         "notes": notes,
         "_relation": relation,
+        "_next_step": next_step,
         "_date_sentence": item.get("_date_sentence"),
         "_borrowed": item.get("_borrowed", False),
         "_sentence": sent,
@@ -781,6 +825,21 @@ def _link_relations(tasks: List[Dict[str, Any]], an: Analysis) -> None:
         when = target["due_date"] + (f" {target['due_time']}" if target.get("due_time") else "")
         t["notes"].insert(0, f"Due {kind} the {noun} ({when}).")
         t["ambiguities"] = [a for a in t["ambiguities"] if "No date" not in a and "no date" not in a]
+
+
+def _fold_next_step_parts(tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """A "next step" email asks for one thing: undated job items beside it are its steps."""
+    main = next((t for t in tasks if t.get("_next_step") and t.get("due_date")), None)
+    if not main:
+        return tasks
+    out = []
+    for t in tasks:
+        if t is not main and t.get("area") == "job" and not t.get("due_date"):
+            part = f"Includes: {t['title']}"
+            main["description"] = f"{main['description']}\n{part}".strip() if main.get("description") else part
+            continue
+        out.append(t)
+    return out
 
 
 def _merge_duplicates(tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -980,6 +1039,7 @@ def extract_tasks(
     tasks.extend(_relation_items(tasks, an))
     _link_relations(tasks, an)
     tasks = _merge_duplicates(tasks)
+    tasks = _fold_next_step_parts(tasks)
     tasks = [_finalize(t, an, tz) for t in tasks]
     # Items whose only date comes from a sentence about the past ("Yesterday's lecture
     # was great") are history, not obligations.
@@ -988,6 +1048,7 @@ def extract_tasks(
     for t in tasks:
         t.pop("_date_sentence", None)
         t.pop("_borrowed", None)
+        t.pop("_next_step", None)
     if tasks and not any(t["selected"] for t in tasks):
         # The user selected this text to add something; offer the recovered items.
         for t in tasks:

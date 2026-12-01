@@ -543,6 +543,21 @@
       ]
     },
     {
+      "id": "next_step_feedback",
+      "text": "Congratulations! Your application for the AI Engineer role at Complied\nAI has moved to the next step.\n\nFor this step, we would like you to go through our product and tell us\nhonestly what you found. By our product, we mean our website. It shows\nus how you read, test and think, which a CV does not, and your\nfeedback goes straight into how we improve it. We will review your\napplication once we have your reply.\n\nSpend about 30 minutes on it. Tell us what worked, what confused you,\nand what you would improve first. Plain text is fine and it does not\nneed to be polished.\n\nPlease reply to this email by 7 December 2026.",
+      "expect": [
+        {
+          "kw": [
+            "feedback"
+          ],
+          "dates": [
+            "2026-12-07"
+          ],
+          "area": "job"
+        }
+      ]
+    },
+    {
       "id": "screening_company",
       "text": "Dear Mohit,\n\nGreetings from BitChief Technology Services!\n\nYou have been shortlisted for the Software Developer Trainee role. Please take the online screening interview by 03 Dec 2026, 3:34 PM IST on HackerEarth.\nCandidate ID: BTS-E-261201-XB6FSB\n\nRegards,\nTalent Acquisition Team\nBitChief Technology Services Pvt. Ltd.",
       "expect": [

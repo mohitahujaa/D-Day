@@ -496,3 +496,40 @@ def test_company_not_added_twice_or_to_non_job_tasks():
                 text="Submit DBMS assignment by Friday. Greetings from BitChief Technology Services")["tasks"]
     assert "BitChief" not in tasks[0]["title"]
 
+
+# ------------------------------------------------------------------ "moved to the next step" emails
+COMPLIED_MAIL = ("Congratulations! Your application for the AI Engineer role at Complied\nAI has moved to the next step.\n\n"
+                 "For this step, we would like you to go through our product and tell us honestly what you found. "
+                 "By our product, we mean our website.\n\nPlease reply to this email by 7 December 2026.")
+
+
+def test_next_step_email_never_titled_apply_and_folds_steps():
+    tasks = run([item(action="Apply to AI Engineer at Complied AI", area="job", date_text="7 December 2026",
+                      source_text="Please reply to this email by 7 December 2026."),
+                 item(type="TASK", action="Review product feedback", area="job", category="meeting")],
+                text=COMPLIED_MAIL)["tasks"]
+    assert [t["title"] for t in tasks] == ["Send website feedback – Complied AI"]
+    assert tasks[0]["due_date"] == "2026-12-07" and tasks[0]["area"] == "job"
+    assert "Includes: Review product feedback" in tasks[0]["description"]
+
+
+@pytest.mark.parametrize("text,title", [
+    ("You have been shortlisted for the Analyst role. Complete the HackerRank assessment by Friday.", "Complete online assessment"),
+    ("Your application for the Intern position has moved forward. Please pick a slot on Calendly.", "Book interview slot"),
+    ("Your application has been shortlisted for the developer role; submit the take-home case study.", "Submit take-home assignment"),
+])
+def test_next_step_titles(text, title):
+    assert pipeline.already_applied(text)
+    assert pipeline.next_step_title(text) == title
+
+
+def test_real_apply_requests_keep_apply():
+    assert not pipeline.already_applied("Applications open for the SDE Intern role at Acme. Apply by 5 Dec.")
+    assert not pipeline.already_applied("Your application for hostel accommodation has moved to the warden.")
+
+
+def test_next_step_also_replaces_reply_to_application_titles():
+    tasks = run([item(action="Reply to AI Engineer application - Complied AI", area="job",
+                      date_text="7 December 2026", source_text="Please reply to this email by 7 December 2026."),
+                 item(type="TASK", action="Give website feedback", area="job")], text=COMPLIED_MAIL)["tasks"]
+    assert [t["title"] for t in tasks] == ["Send website feedback – Complied AI"]
