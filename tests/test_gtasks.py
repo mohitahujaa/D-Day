@@ -159,3 +159,51 @@ def test_share_app_title_plus_details_not_duplicated(setup):
     make(google).poll_once()
     texts = sorted(i["text"] for i in box.list())
     assert texts == sorted([long_msg, "Hi all, a very long first line that the app cut short and more text"])
+
+
+# ------------------------------------------------------------------ status back to the phone
+import gtasks_source
+
+
+def test_status_text_variants():
+    t = {"title": "Submit DBMS assignment", "due_date": "2026-12-05", "due_time": "17:00", "all_day": False}
+    assert gtasks_source.status_text({"status": "ready", "tasks": []}) == "No deadline or event found."
+    found = gtasks_source.status_text({"status": "ready", "tasks": [dict(t, ui="pending")]})
+    assert found == "Found 1, waiting for you to confirm on the PC:\n• Submit DBMS assignment (Sat 05 Dec, 17:00)"
+    saved = gtasks_source.status_text({"status": "saved", "tasks": [dict(t, ui="saved")]})
+    assert saved.startswith("Saved to Google Calendar (1):")
+    assert gtasks_source.status_text({"status": "dismissed"}) == "Dismissed on the PC."
+    assert gtasks_source.status_text({"status": "failed"}).startswith("Couldn't read")
+
+
+def test_report_writes_status_under_the_message(setup):
+    box, worker, auth, make = setup
+    google = FakeGoogle(tasks=[{"id": "T1", "title": "Quiz tomorrow", "notes": "Quiz tomorrow at 9 AM",
+                                "updated": "2026-11-24T05:00:00Z"}])
+    src = make(google)
+    assert src.report in worker.listeners
+    src.poll_once()
+    item = box.list()[0]
+    box.update(item["id"], status="ready", tasks=[{"title": "Quiz", "due_date": "2026-11-25", "due_time": "09:00",
+                                                   "all_day": False, "ui": "pending"}])
+    src.report(box.get(item["id"]), background=False)
+    notes = google.tasks[0]["notes"]
+    assert notes.startswith("Quiz tomorrow at 9 AM" + gtasks_source.STATUS_MARK)
+    assert notes.endswith("• Quiz (Wed 25 Nov, 09:00)")
+
+
+def test_report_ignores_other_sources(setup):
+    box, worker, auth, make = setup
+    google = FakeGoogle()
+    src = make(google)
+    item_id = box.add("extension", "hello there")
+    src.report(box.get(item_id), background=False)
+    assert not [c for c in google.calls if c[0] == "PATCH"]
+
+
+def test_status_block_is_never_reimported(setup):
+    box, worker, auth, make = setup
+    google = FakeGoogle(tasks=[{"id": "T9", "title": "Lab viva",
+                                "notes": "Lab viva on Monday" + gtasks_source.STATUS_MARK + "No deadline or event found."}])
+    make(google).poll_once()
+    assert box.list()[0]["text"] == "Lab viva on Monday"

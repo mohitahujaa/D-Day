@@ -141,6 +141,8 @@ def register(app: Flask, services: Services, calendar, error: Callable, ledger_p
             res = inbox_mod.save_item(services.inbox, calendar, item_id, cal_settings(), ids)
         except KeyError as exc:
             return error("not_found", str(exc), 404)
+        if services.gtasks and res.get("results"):
+            services.gtasks.report(res.get("item"))
         return jsonify({"ok": True, **res})
 
     @app.post("/api/inbox/<int:item_id>/dismiss")
@@ -148,6 +150,8 @@ def register(app: Flask, services: Services, calendar, error: Callable, ledger_p
         if not services.inbox.get(item_id):
             return error("not_found", "No such item.", 404)
         services.inbox.update(item_id, status="dismissed")
+        if services.gtasks:
+            services.gtasks.report(services.inbox.get(item_id))
         return jsonify({"ok": True})
 
     @app.post("/api/inbox/<int:item_id>/retry")

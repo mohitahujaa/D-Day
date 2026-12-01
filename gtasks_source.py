@@ -8,6 +8,10 @@ completed so the phone shows they were picked up.
 
 Uses the already connected Google account (scope: auth/tasks). Message text
 goes through Google, which already hosts the user's calendar.
+
+Status back to the phone: after the local model has read a message, and again
+when it is saved or dismissed, the task's details get a short status block
+(below STATUS_MARK) so the share app's "Sent" list can show what happened.
 """
 
 import json
@@ -26,6 +30,46 @@ log = logging.getLogger("dday.gtasks")
 API = "https://tasks.googleapis.com/tasks/v1"
 LIST_NAME = "D-Day"
 POLL_SECONDS = 60
+STATUS_MARK = "\n\n——— D-Day ———\n"  # the share app splits the message from the status here
+MAX_NOTES = 8000
+
+
+def _when(task: Dict[str, Any]) -> str:
+    d = task.get("due_date")
+    if not d:
+        return "no date yet"
+    try:
+        text = datetime.strptime(d, "%Y-%m-%d").strftime("%a %d %b")
+    except ValueError:
+        text = d
+    if task.get("due_time") and not task.get("all_day"):
+        text += f", {task['due_time']}"
+    return text
+
+
+def status_text(item: Dict[str, Any]) -> str:
+    """Short status of an inbox item, as shown on the phone."""
+    tasks = item.get("tasks") or []
+    status = item.get("status")
+    if status == "failed":
+        return "Couldn't read this message on the PC. Open the D-Day dashboard to retry."
+    if status == "dismissed":
+        return "Dismissed on the PC."
+    if status not in ("ready", "saved"):
+        return "Received by the PC."
+    if not tasks:
+        return "No deadline or event found."
+    saved = [t for t in tasks if t.get("ui") == "saved"]
+    lines = []
+    if saved:
+        lines.append(f"Saved to Google Calendar ({len(saved)}):")
+        lines += [f"• {t.get('title') or '(untitled)'} ({_when(t)})" for t in saved]
+    rest = [t for t in tasks if t.get("ui") != "saved"]
+    if rest:
+        lines.append(f"Found {len(rest)}, waiting for you to confirm on the PC:" if not saved
+                     else f"Not saved ({len(rest)}):")
+        lines += [f"• {t.get('title') or '(untitled)'} ({_when(t)})" for t in rest]
+    return "\n".join(lines)
 
 
 class TasksError(Exception):
@@ -49,6 +93,32 @@ class GoogleTasksSource:
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        if worker is not None and hasattr(worker, "listeners"):
+            worker.listeners.append(self.report)
+
+    # ------------------------------------------------------------ status back to the phone
+    def report(self, item: Optional[Dict[str, Any]], background: bool = True) -> None:
+        """Write the item's status onto its Google Task (for the phone's Sent list)."""
+        if not item or item.get("source") != "gtasks":
+            return
+        meta = item.get("meta") or {}
+        if not meta.get("task_id") or not meta.get("list_id"):
+            return
+        notes = item.get("text", "")[: MAX_NOTES - 1200] + STATUS_MARK + status_text(item)[:1100]
+        path = f"/lists/{meta['list_id']}/tasks/{meta['task_id']}"
+
+        def send():
+            try:
+                self._request("PATCH", path, json={"notes": notes})
+            except (TasksError, calendar_client.CalendarError) as exc:
+                log.info("Couldn't report status to the phone: %s", exc.code)
+            except Exception:
+                log.exception("Reporting status to the phone failed")
+
+        if background:
+            threading.Thread(target=send, name="dday-gtasks-report", daemon=True).start()
+        else:
+            send()
 
     # ------------------------------------------------------------ state
     def _state(self) -> Dict[str, Any]:
@@ -177,6 +247,7 @@ class GoogleTasksSource:
             tid = task.get("id")
             title = (task.get("title") or "").strip()
             notes = (task.get("notes") or "").strip()
+            notes = notes.split(STATUS_MARK.strip("\n"), 1)[0].strip()  # never re-read our own status
             if notes and title.rstrip("…").strip() and notes.startswith(title.rstrip("…").strip()):
                 text = notes  # title is just the start of the details (D-Day share app)
             else:
