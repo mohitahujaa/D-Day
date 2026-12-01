@@ -37,6 +37,20 @@ function safeLink(url) {
   return null;
 }
 
+/** "✉ Mail" link back to the email (or page) a task came from, or null. */
+function sourceAnchor(source) {
+  let href = null;
+  try {
+    const u = new URL(source && source.url);
+    if (u.protocol === "https:" || u.protocol === "http:") href = u.href;
+  } catch { /* invalid */ }
+  if (!href) return null;
+  const mail = source.kind === "mail";
+  const tip = mail ? `Open the source email${source.account ? ` (in ${source.account})` : ""}` : "Open the source page";
+  return el("a", { class: "source-link", href, target: "_blank", rel: "noopener noreferrer",
+    title: `${tip}: ${source.title || href}`, text: mail ? "✉ Mail" : "↗ Page" });
+}
+
 async function api(path, { method = "GET", body } = {}) {
   let resp;
   try {
@@ -287,7 +301,7 @@ async function loadUpcoming() {
       const [cd, soon] = countdown(ev.all_day ? ev.start : (["deadline", "assignment"].includes(ev.event_type) ? ev.end : ev.start), ev.all_day);
       const link = safeLink(ev.html_link);
       return el("div", { class: "row-line" },
-        el("span", { class: "grow" }, link ? el("a", { href: link, target: "_blank", rel: "noopener noreferrer", text: ev.title }) : ev.title),
+        el("span", { class: "grow" }, link ? el("a", { href: link, target: "_blank", rel: "noopener noreferrer", text: ev.title }) : ev.title, sourceAnchor(ev.source)),
         el("span", { class: "small", text: whenText({ due_date: (ev.start || "").slice(0, 10), due_time: ev.all_day ? null : new Date(["deadline", "assignment"].includes(ev.event_type) ? ev.end : ev.start).toTimeString().slice(0, 5), all_day: ev.all_day }) }),
         el("span", { class: `countdown${soon ? " soon" : ""}`, text: cd }));
     }),
@@ -303,7 +317,7 @@ async function loadHistory() {
     fill(box, ...events.map((e) => {
       const link = safeLink(e.html_link);
       return el("div", { class: "row-line" },
-        el("span", { class: "grow" }, link ? el("a", { href: link, target: "_blank", rel: "noopener noreferrer", text: e.summary }) : e.summary),
+        el("span", { class: "grow" }, link ? el("a", { href: link, target: "_blank", rel: "noopener noreferrer", text: e.summary }) : e.summary, sourceAnchor(e.source)),
         el("span", { class: "small muted", text: e.when || "" }),
         el("span", { class: "small muted", text: e.created_at ? `saved ${ago(new Date(e.created_at * 1000).toISOString())}` : "" }));
     }));
