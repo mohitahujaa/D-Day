@@ -58,13 +58,36 @@ async function readSelection(tab, frameId) {
   }
 }
 
+/**
+ * The email/page the selection came from. The tab passed to the menu handler
+ * doesn't always carry its URL, so fall back to asking Chrome again (activeTab
+ * is granted by the click) and finally to the page's own address and title.
+ */
+async function findSource(tab) {
+  let source = sourceFromTab(tab);
+  if (source || !tab || tab.id === undefined || tab.id < 0) return source;
+  try {
+    source = sourceFromTab(await chrome.tabs.get(tab.id));
+  } catch { /* tab closed */ }
+  if (source) return source;
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, frameIds: [0] },
+      func: () => ({ url: location.href, title: document.title }),
+    });
+    source = sourceFromTab(res && res.result);
+  } catch { /* restricted page */ }
+  return source;
+}
+
 async function openReview(rawText, tab) {
   const { text, truncated } = cleanSelection(rawText);
+  const source = await findSource(tab);
   const draft = {
     id: newId(),
     text,
     truncated,
-    source: sourceFromTab(tab), // the email/page it came from; linked in the event
+    source, // the email/page it came from; linked in the event
     link_source: true,
     created_at: Date.now(),
     reference_time: new Date().toISOString(),
