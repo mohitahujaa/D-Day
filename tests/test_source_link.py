@@ -62,3 +62,32 @@ def test_old_account_path_links_are_repaired():
     link = sl.normalize({"url": f"https://mail.google.com/mail/u/me@x.com/#starred/{MSG}", "title": "Hi"})
     assert link["url"] == f"https://mail.google.com/mail/?authuser=me@x.com#starred/{MSG}"
     assert link["account"] == "me@x.com" and link["title"] == "Hi"
+
+
+OPENER = "https://mohitahujaa.github.io/D-Day/"
+
+
+def test_opener_url_round_trips_to_direct_gmail_link():
+    mail = sl.normalize({"url": f"https://mail.google.com/mail/u/1/#label/CDC+Drives/{MSG}",
+                         "title": "Drive - me@college.edu - College Mail"})
+    url = sl.opener_url(mail, OPENER)
+    assert url == f"{OPENER}open.html#a=me@college.edu&v=label/CDC%2BDrives&m={MSG}"
+    back = sl.normalize({"url": url, "title": "Drive"})
+    assert back == {**mail, "title": "Drive"}
+
+
+@pytest.mark.parametrize("opener", [None, "", "http://x.io/", "https://x.io", "https://x.io/a b/", "javascript:x/"])
+def test_no_opener_url_without_valid_opener(opener):
+    mail = sl.normalize({"url": f"https://mail.google.com/mail/u/1/#inbox/{MSG}", "title": "A - me@x.com - Gmail"})
+    assert sl.opener_url(mail, opener) is None
+
+
+def test_no_opener_url_for_pages_or_unknown_account():
+    page = sl.normalize({"url": "https://mail.google.com/mail/u/0/#inbox", "title": "Inbox - me@x.com - Gmail"})
+    no_acct = sl.normalize({"url": f"https://mail.google.com/mail/u/2/#inbox/{MSG}", "title": "Gmail"})
+    assert sl.opener_url(page, OPENER) is None and sl.opener_url(no_acct, OPENER) is None
+
+
+def test_bad_opener_fragment_is_just_a_page():
+    link = sl.normalize({"url": f"{OPENER}open.html#a=not-an-email&v=inbox&m={MSG}"})
+    assert link["kind"] == "page"

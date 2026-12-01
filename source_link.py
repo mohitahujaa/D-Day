@@ -14,6 +14,12 @@ so a mail from a student account opens in that account even when the event
 lives in a personal calendar, whatever order the accounts are signed in.
 Gmail shows the account address in the tab title ("Subject - me@x.edu - Mail"),
 which is where it is read from. Only the link is stored, never the email body.
+
+Phones: Gmail's mobile site can't open the desktop message ids (FMfcg...), so
+events link to a tiny "opener" page (open.html, published with the share app)
+that sends phones to the mobile site and computers to the desktop link. The
+account and message id travel in the #fragment, which browsers never send to
+the server hosting that page.
 """
 
 from __future__ import annotations
@@ -29,6 +35,8 @@ _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 _GMAIL_PATH_RE = re.compile(r"^/mail(?:/u/([^/]+))?/?$")
 _OUTLOOK_HOSTS = {"outlook.office.com", "outlook.office365.com", "outlook.live.com"}
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+_MSG_ID_RE = re.compile(r"[A-Za-z0-9]{16,}")
+_VIEW_RE = re.compile(r"[A-Za-z0-9_%^.+-]+(?:/[A-Za-z0-9_%^.+-]+)*")
 
 
 def _clean(text: Any, limit: int) -> str:
@@ -59,7 +67,7 @@ def _gmail(parsed: urllib.parse.SplitResult, title: str) -> Optional[Dict[str, A
         account = current  # older /mail/u/<email>/ links, which Gmail now rejects
     fragment = parsed.fragment.split("?", 1)[0]  # drop "?compose=..." etc.
     segment = fragment.rsplit("/", 1)[-1] if "/" in fragment else ""
-    has_message = bool(re.fullmatch(r"[A-Za-z0-9]{16,}", segment))
+    has_message = bool(_MSG_ID_RE.fullmatch(segment))
     tail = f"#{fragment}" if fragment else ""
     if account:
         url = f"https://mail.google.com/mail/?authuser={urllib.parse.quote(account, safe='@')}{tail}"
@@ -73,10 +81,48 @@ def _gmail(parsed: urllib.parse.SplitResult, title: str) -> Optional[Dict[str, A
     }
 
 
+def _gmail_parts(link: Dict[str, Any]):
+    """(account, view, message id) of an account-specific Gmail message link, else None."""
+    if link.get("kind") != "mail" or not link.get("account"):
+        return None
+    parsed = urllib.parse.urlsplit(link["url"])
+    if parsed.hostname != "mail.google.com" or "/" not in parsed.fragment:
+        return None
+    view, msg = parsed.fragment.rsplit("/", 1)
+    if not (_MSG_ID_RE.fullmatch(msg) and _VIEW_RE.fullmatch(view)):
+        return None
+    return link["account"], view, msg
+
+
+def opener_url(link: Dict[str, Any], opener: Optional[str]) -> Optional[str]:
+    """Phone-friendly link via the opener page, or None when not applicable."""
+    if not isinstance(opener, str) or not re.fullmatch(r"https://[^\s#?]+/", opener):
+        return None
+    parts = _gmail_parts(link)
+    if not parts:
+        return None
+    account, view, msg = parts
+    query = urllib.parse.urlencode({"a": account, "v": view, "m": msg}, safe="@/^%")
+    return f"{opener}open.html#{query}"
+
+
+def _from_opener(parsed: urllib.parse.SplitResult, title: str) -> Optional[Dict[str, Any]]:
+    """Read back a link stored as <opener>open.html#a=..&v=..&m=.."""
+    if not parsed.path.endswith("/open.html") or parsed.scheme != "https":
+        return None
+    q = urllib.parse.parse_qs(parsed.fragment)
+    account, view, msg = (q.get(k, [""])[0] for k in ("a", "v", "m"))
+    if not (_EMAIL_RE.fullmatch(account) and _VIEW_RE.fullmatch(view) and _MSG_ID_RE.fullmatch(msg)):
+        return None
+    url = f"https://mail.google.com/mail/?authuser={urllib.parse.quote(account, safe='@')}#{view}/{msg}"
+    return {"url": url, "title": title or "Email", "kind": "mail", "account": account}
+
+
 def normalize(link: Any) -> Optional[Dict[str, Any]]:
     """Validate a {url, title} source link; None if unusable.
 
-    Returns {url, title, kind: "mail"|"page", account: str|None}.
+    Returns {url, title, kind: "mail"|"page", account: str|None}. Links to the
+    opener page are turned back into the direct Gmail link.
     """
     if not isinstance(link, dict):
         return None
@@ -92,6 +138,9 @@ def normalize(link: Any) -> Optional[Dict[str, Any]]:
         return None
     title = _clean(link.get("title"), MAX_TITLE)
 
+    via_opener = _from_opener(parsed, title)
+    if via_opener:
+        return via_opener
     if host == "mail.google.com":
         g = _gmail(parsed, title)
         if g:
@@ -104,9 +153,9 @@ def normalize(link: Any) -> Optional[Dict[str, Any]]:
     return {"url": raw, "title": title or host, "kind": "page", "account": None}
 
 
-def describe(link: Dict[str, Any]) -> str:
+def describe(link: Dict[str, Any], url: Optional[str] = None) -> str:
     """One line for the event description."""
     if link["kind"] == "mail":
         who = f" (opens in {link['account']})" if link.get("account") else ""
-        return f"Source email{who}: {link['url']}"
-    return f"Source page: {link['url']}"
+        return f"Source email{who}: {url or link['url']}"
+    return f"Source page: {url or link['url']}"

@@ -450,3 +450,20 @@ def test_list_upcoming_returns_source(client):
     a, b = c.list_upcoming()
     assert a["source"]["kind"] == "mail" and a["source"]["account"] == "me@college.edu"
     assert b["source"] is None
+
+
+def test_payload_routes_gmail_source_through_opener():
+    ev = cc.build_event_payload({**TASK_MEETING, "source_link": GMAIL_SOURCE},
+                                opener="https://mohitahujaa.github.io/D-Day/")["event"]
+    assert ev["source"]["url"] == ("https://mohitahujaa.github.io/D-Day/open.html"
+                                   "#a=me@college.edu&v=inbox&m=FMfcgzQXJWDsKmGcZbHbJcVrNnBkQKhT")
+    assert "Source email (opens in me@college.edu): https://mohitahujaa.github.io/D-Day/open.html#" in ev["description"]
+
+
+def test_create_event_uses_client_opener(client):
+    c, http = client
+    c.source_opener = lambda: "https://mohitahujaa.github.io/D-Day/"
+    http.request.return_value = FakeResp(200, CREATED)
+    res = c.create_event({**TASK_ALL_DAY, "source_link": GMAIL_SOURCE}, None, "key-opener-01")
+    assert http.request.call_args.kwargs["json"]["source"]["url"].endswith("&m=FMfcgzQXJWDsKmGcZbHbJcVrNnBkQKhT")
+    assert res["source"]["url"].startswith("https://mail.google.com/")  # history keeps the direct link

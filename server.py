@@ -200,11 +200,19 @@ def create_app(config: Optional[Config] = None, extract_fn=None, calendar=None,
             return _error(exc.code, str(exc), status)
         return jsonify({"ok": True, **result})
 
+    def share_app_url() -> Optional[str]:
+        """Published share app (hosts open.html for phone-friendly mail links)."""
+        try:
+            return services.settings.get().get("share_app_url") or None
+        except Exception:
+            return None
+
     @app.post("/api/events/preview")
     def preview():
         body = json_body()
         try:
-            built = calendar_client.build_event_payload(body.get("task"), body.get("settings"))
+            built = calendar_client.build_event_payload(body.get("task"), body.get("settings"),
+                                                        opener=share_app_url())
         except calendar_client.InvalidTask as exc:
             return _error(exc.code, str(exc), 400)
         return jsonify({"ok": True, **built})
@@ -244,6 +252,8 @@ def create_app(config: Optional[Config] = None, extract_fn=None, calendar=None,
     if services is None:
         services = app_api.build_services(config.data_dir, calendar, extract_fn, config.port, auth=auth)
     app.config["DDAY_SERVICES"] = services
+    if isinstance(calendar, calendar_client.CalendarClient):
+        calendar.source_opener = share_app_url
     app_api.register(app, services, calendar, _error, config.ledger_path)
 
     @app.post("/api/shutdown")

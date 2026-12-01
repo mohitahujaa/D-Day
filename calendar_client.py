@@ -330,8 +330,13 @@ def _clean_text(value: Any, limit: int) -> str:
     return value.strip()[:limit]
 
 
-def build_event_payload(task: Dict[str, Any], settings: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Validate a reviewed task and build the Calendar API event body."""
+def build_event_payload(task: Dict[str, Any], settings: Optional[Dict[str, Any]] = None,
+                        opener: Optional[str] = None) -> Dict[str, Any]:
+    """Validate a reviewed task and build the Calendar API event body.
+
+    ``opener``: base URL of the published share app; Gmail source links then go
+    through its open.html so they also open the right email on a phone.
+    """
     if not isinstance(task, dict):
         raise InvalidTask("Task must be an object.")
     s = merge_settings(settings)
@@ -406,8 +411,9 @@ def build_event_payload(task: Dict[str, Any], settings: Optional[Dict[str, Any]]
 
     link = source_link.normalize(task.get("source_link"))
     if link:
-        parts.append(source_link.describe(link))
-        event["source"] = {"title": link["title"], "url": link["url"]}
+        url = source_link.opener_url(link, opener) or link["url"]
+        parts.append(source_link.describe(link, url))
+        event["source"] = {"title": link["title"], "url": url}
 
     parts.append("Added with D-Day")
     event["description"] = "\n\n".join(parts)
@@ -495,6 +501,7 @@ class CalendarClient:
         self.sleep = sleep
         self._key_locks: Dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
+        self.source_opener: Callable[[], Optional[str]] = lambda: None  # set by the server
 
     def _key_lock(self, key: str) -> threading.Lock:
         with self._locks_guard:
@@ -547,7 +554,7 @@ class CalendarClient:
                      idempotency_key: str, allow_duplicate: bool = False) -> Dict[str, Any]:
         if not isinstance(idempotency_key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", idempotency_key):
             raise InvalidTask("Missing or invalid idempotency key.")
-        built = build_event_payload(task, settings)
+        built = build_event_payload(task, settings, opener=self.source_opener())
         event = built["event"]
         calendar_id = merge_settings(settings)["calendar_id"] or "primary"
         fp = fingerprint(calendar_id, event)
