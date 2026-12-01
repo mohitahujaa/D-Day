@@ -226,6 +226,7 @@ def create_app(config: Optional[Config] = None, extract_fn=None, calendar=None,
                 extra["auth_url"] = f"http://{config.host}:{config.port}/auth/start"
             return _error(exc.code, str(exc), exc.http_status, **extra)
         status = 201 if result["status"] == "created" else 200
+        log.info("event %s (source link: %s)", result["status"], (result.get("source") or {}).get("kind", "none"))
         return jsonify({"ok": True, **result}), status
 
     @app.get("/api/events")
