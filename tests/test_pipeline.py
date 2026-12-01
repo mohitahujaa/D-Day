@@ -443,3 +443,56 @@ def test_model_added_submit_removed_when_text_never_says_submit():
     assert out["tasks"][0]["title"] == "Dentist appointment"
     out = run_at([item(action="Submit DBMS assignment", date_text="Friday")], "dbms assignment by friday")
     assert out["tasks"][0]["title"] == "Submit DBMS assignment"
+
+
+# ------------------------------------------------------------------ company names in job titles
+BITCHIEF_MAIL = """Dear Mohit,
+
+Greetings from BitChief Technology Services!
+
+You have been shortlisted for the Software Developer Trainee role. Please take the online screening interview by 03 Dec 2026, 3:34 PM IST on HackerEarth.
+Candidate ID: BTS-E-261201-XB6FSB
+
+Regards,
+Talent Acquisition Team
+BitChief Technology Services Pvt. Ltd."""
+
+
+def test_job_title_names_company_not_reference_code():
+    tasks = run([item(type="EVENT", category="interview", area="job",
+                      action="Take online screening interview - BTS-E-261201-XB6FSB",
+                      date_text="03 Dec 2026", time_text="3:34 PM",
+                      source_text="Please take the online screening interview by 03 Dec 2026, 3:34 PM IST")],
+                text=BITCHIEF_MAIL)["tasks"]
+    assert tasks[0]["title"] == "Take online screening interview – BitChief"
+    assert tasks[0]["area"] == "job"
+
+
+@pytest.mark.parametrize("text,company", [
+    ("Your interview with Acme Corp is scheduled on Monday 10 AM via Google Meet.", "Acme"),
+    ("Infosys is hiring! Apply by Friday.", "Infosys"),
+    ("Your HackerRank test for Amazon is due Friday", "Amazon"),
+    ("Interview with Google on Monday", "Google"),
+    ("Join the Zoom call at 5 PM", None),
+    ("Submit DBMS assignment by Friday", None),
+])
+def test_find_company(text, company):
+    assert pipeline.find_company(text) == company
+
+
+@pytest.mark.parametrize("title,expected", [
+    ("Take online screening interview - BTS-E-261201-XB6FSB", "Take online screening interview"),
+    ("Interview (REQ20261234)", "Interview"),
+    ("Apply for SDE-1 role", "Apply for SDE-1 role"),
+    ("Submit DBMS assignment 2", "Submit DBMS assignment 2"),
+])
+def test_strip_reference_codes(title, expected):
+    assert pipeline.strip_reference_codes(title) == expected
+
+
+def test_company_not_added_twice_or_to_non_job_tasks():
+    assert pipeline.add_company("Infosys interview", "Infosys is hiring! Interview Friday.") == "Infosys interview"
+    tasks = run([item(action="Submit DBMS assignment", date_text="Friday", category="assignment")],
+                text="Submit DBMS assignment by Friday. Greetings from BitChief Technology Services")["tasks"]
+    assert "BitChief" not in tasks[0]["title"]
+

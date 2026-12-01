@@ -541,6 +541,22 @@
           "area": "college"
         }
       ]
+    },
+    {
+      "id": "screening_company",
+      "text": "Dear Mohit,\n\nGreetings from BitChief Technology Services!\n\nYou have been shortlisted for the Software Developer Trainee role. Please take the online screening interview by 03 Dec 2026, 3:34 PM IST on HackerEarth.\nCandidate ID: BTS-E-261201-XB6FSB\n\nRegards,\nTalent Acquisition Team\nBitChief Technology Services Pvt. Ltd.",
+      "expect": [
+        {
+          "kw": [
+            "bitchief"
+          ],
+          "dates": [
+            "2026-12-03"
+          ],
+          "time": "15:34",
+          "area": "job"
+        }
+      ]
     }
   ]
 }

@@ -263,6 +263,100 @@ def _shorten(s: str, limit: int) -> str:
     return s if len(s) <= limit else s[:limit].rsplit(" ", 1)[0] + "…"
 
 
+# ---------------------------------------------------------------------------
+# Company names for job tasks ("Take online screening interview – BitChief")
+# ---------------------------------------------------------------------------
+
+# Reference / candidate ids ("BTS-E-261201-XB6FSB", "REQ12345"): never useful in a title.
+_REF_CODE_RE = re.compile(r"\s*(?:[-–:|(#]\s*)?\b(?=[A-Z0-9-]{8,}\b)(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])"
+                          r"(?:[A-Z0-9]+(?:-[A-Z0-9]+)+|[A-Z0-9]{8,})\b\)?")
+_NAME = r"((?:[A-Z][A-Za-z0-9&'.]*[A-Za-z0-9&])(?:[ \t]+(?:[A-Z][A-Za-z0-9&'.]*[A-Za-z0-9&]|&|of)){0,4})"
+_COMPANY_CUES = [
+    # Cue words in any case; the name itself must be capitalised (case-sensitive).
+    (re.compile(r"\b(?i:greetings|regards|message|invitation|wishes|hello)\s+(?i:from)\s+(?i:the\s+)?" + _NAME), 4),
+    (re.compile(r"\b(?i:interview|internship|role|position|opening|job|offer|career|opportunity|drive|"
+                r"assessment|test|round)s?\s+(?i:at|with|from|by|for)\s+(?i:the\s+)?" + _NAME), 3),
+    (re.compile(_NAME + r"\s+(?i:is hiring|has shortlisted|has invited|invites you|hiring team|talent acquisition|"
+                r"recruitment|careers|campus|hr team|placement drive)\b"), 3),
+    (re.compile(r"\b(?i:join|joining|apply to|applied to|applying to|at|with)\s+(?i:the\s+)?" + _NAME), 1),
+]
+_NOT_COMPANY = {
+    "dear", "hi", "hello", "hey", "please", "kindly", "you", "your", "we", "our", "us", "the", "this", "that",
+    "candidate", "interview", "online", "offline", "screening", "software", "developer", "trainee", "intern",
+    "internship", "talent", "acquisition", "team", "regards", "hr", "round", "assessment", "test", "job",
+    "role", "position", "regarding", "congratulations", "note", "important", "reminder", "subject", "ist",
+    "am", "pm", "today", "tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+    "sunday", "january", "february", "march", "april", "may", "june", "july", "august", "september",
+    "october", "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept",
+    "oct", "nov", "dec", "mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun", "campus", "college", "university", "placement", "cell", "tpo", "cdc", "i",
+}
+# Where the test/interview happens, not who is hiring.
+_PLATFORMS = {
+    "google meet", "meet", "zoom", "microsoft teams", "teams", "skype", "hackerrank", "hackerearth", "mettl",
+    "codility", "codesignal", "unstop", "naukri", "linkedin", "internshala", "indeed", "glassdoor", "gmail",
+    "google forms", "google form", "calendly", "whatsapp", "telegram", "superset", "amcat", "cocubes",
+    "imocha", "testgorilla", "hirevue", "wellfound", "google calendar",
+}
+_LEGAL_SUFFIX = {"pvt", "pvt.", "private", "ltd", "ltd.", "limited", "inc", "inc.", "llc", "llp", "corp",
+                 "corp.", "corporation", "co", "co.", "plc", "gmbh"}
+_GENERIC_SUFFIX = {"technologies", "technology", "tech", "services", "solutions", "software", "systems",
+                   "labs", "consulting", "infotech", "digital", "india", "global", "group", "team",
+                   "hiring", "careers", "recruitment", "talent", "acquisition", "hr"}
+
+
+def short_company(name: str) -> str:
+    """'BitChief Technology Services Pvt. Ltd.' -> 'BitChief'; keeps at least one word."""
+    words = name.split()
+    while len(words) > 1 and words[-1].lower().strip(",") in _LEGAL_SUFFIX:
+        words.pop()
+    while len(words) > 1 and words[-1].lower() in _GENERIC_SUFFIX and len(" ".join(words[:-1])) >= 3:
+        words.pop()
+    return " ".join(words).strip(" ,.&")
+
+
+def find_company(text: str) -> Optional[str]:
+    """Most likely hiring company named in a job message, or None."""
+    scores: Dict[str, int] = {}
+    shown: Dict[str, str] = {}
+    for rx, weight in _COMPANY_CUES:
+        for m in rx.finditer(text or ""):
+            words = m.group(1).split()
+            while words and words[0].lower() in _NOT_COMPANY:
+                words.pop(0)
+            while words and words[-1].lower() in _NOT_COMPANY | {"&", "of"}:
+                words.pop()
+            if not words:
+                continue
+            name = " ".join(words)
+            low = name.lower()
+            if low in _PLATFORMS or any(w.lower() in _NOT_COMPANY for w in words[:1]) or len(name) < 2:
+                continue
+            key = short_company(name).lower()
+            if key in _PLATFORMS or len(key) < 2:
+                continue
+            scores[key] = scores.get(key, 0) + weight
+            shown.setdefault(key, short_company(name))
+    if not scores:
+        return None
+    for key in scores:  # names repeated elsewhere (e.g. the signature) are more likely the company
+        scores[key] += min(3, len(re.findall(r"\b" + re.escape(key) + r"\b", text, re.I)) - 1)
+    best = max(scores, key=lambda k: scores[k])
+    return shown[best] if scores[best] >= 3 else None
+
+
+def strip_reference_codes(title: str) -> str:
+    cleaned = _REF_CODE_RE.sub("", title or "").strip(" -–:|,")
+    return cleaned or title
+
+
+def add_company(title: str, text: str) -> str:
+    """Job tasks name the company: 'Take online screening interview – BitChief'."""
+    company = find_company(text)
+    if not company or company.lower() in (title or "").lower():
+        return title
+    return f"{title} – {company}"
+
+
 def enrich_title(title: str, item: Dict[str, Any], text: str) -> str:
     """Make a generic title ("Apply for position") specific using the details or the heading."""
     words = _tokens(title)
@@ -616,6 +710,9 @@ def build_task(item: Dict[str, Any], an: Analysis, timezone: str, untimed_deadli
     if m and not re.search(r"\bsubmi", excerpt or an.text, re.I) and not _COURSEWORK_RE.search(m.group(1)):
         title = m.group(1)[:1].upper() + m.group(1)[1:]  # "Submit dentist appointment" -> "Dentist appointment"
     area = infer_area(item, excerpt, an.text)
+    title = strip_reference_codes(title)
+    if area == "job":
+        title = add_company(title, an.text)
     if event_type == "assignment" and re.match(r"(apply|register|pay|book|enrol|enroll)\b", title, re.I):
         event_type = "deadline"  # applications/registrations aren't coursework
     task = {
