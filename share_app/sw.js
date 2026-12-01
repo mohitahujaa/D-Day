@@ -1,5 +1,5 @@
 // Makes the share app installable and lets it open offline (messages are then queued).
-const CACHE = "dday-share-v3";
+const CACHE = "dday-share-v4";
 const SHELL = ["./", "./index.html", "./app.js", "./style.css", "./manifest.webmanifest", "./icon192.png", "./icon512.png", "./open.html", "./open.js"];
 
 self.addEventListener("install", (e) => {

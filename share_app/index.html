@@ -17,6 +17,7 @@
     <img src="icon192.png" alt="" width="28" height="28">
     <h1>D-Day</h1>
     <span id="net" class="pill" hidden>offline</span>
+    <button id="open-sent" class="link small" type="button" hidden>Sent</button>
   </header>
   <main>
     <!-- First run: needs the setup link from the D-Day dashboard -->
@@ -51,6 +52,17 @@
       <p class="muted" id="done-text">Your PC will pick it up within a minute (when it's on) and show it in the D-Day inbox.</p>
       <button id="close" class="primary">Done</button>
       <button id="another" class="link">Send another</button>
+    </section>
+
+    <!-- Messages sent from this phone and what the PC did with them -->
+    <section id="v-sent" hidden>
+      <div class="row">
+        <h2>Sent</h2>
+        <button id="refresh-sent" type="button">↻ Refresh</button>
+      </div>
+      <p id="sent-status" class="status" role="status" aria-live="polite"></p>
+      <div id="sent-list"></div>
+      <button id="back" class="primary" type="button">New message</button>
     </section>
 
     <details id="help" class="muted small">

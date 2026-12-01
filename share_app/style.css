@@ -42,3 +42,17 @@ details { margin-top: 28px; }
 details ol { padding-left: 20px; }
 a.button { display: block; text-align: center; margin-top: 10px; padding: 12px 16px; border-radius: 10px;
   border: 1px solid var(--line); color: var(--accent); text-decoration: none; font-weight: 600; }
+
+/* Sent list */
+#open-sent { padding: 6px 4px; font-weight: 600; }
+.sent-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 10px; background: var(--card); }
+.sent-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sent-msg { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sent-detail { margin: 8px 0 0; padding-top: 8px; border-top: 1px dashed var(--line); font: 13px/1.4 inherit;
+  font-family: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
+.badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); }
+.badge.ok { color: var(--ok); border-color: var(--ok); }
+.badge.wait { color: var(--muted); }
+.badge.info { color: var(--accent); border-color: var(--accent); }
+.badge.err { color: var(--err); border-color: var(--err); }
+.badge.muted { color: var(--muted); }

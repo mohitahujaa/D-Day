@@ -30,7 +30,8 @@ const store = {
 
 // ------------------------------------------------------------------ views
 function show(view) {
-  for (const v of ["v-setup", "v-compose", "v-done"]) $(v).hidden = v !== view;
+  for (const v of ["v-setup", "v-compose", "v-done", "v-sent"]) $(v).hidden = v !== view;
+  $("open-sent").hidden = view === "v-sent" || view === "v-setup";
 }
 function status(text, kind = "") {
   $("status").textContent = text;
@@ -154,16 +155,114 @@ function taskFor(text) {
   return task;
 }
 
-async function addToTasks(token, text) {
+async function addToTasks(token, text, at = Date.now()) {
+  let created;
   try {
-    await tasksApi(token, "POST", `/lists/${await listId(token)}/tasks`, taskFor(text));
+    created = await tasksApi(token, "POST", `/lists/${await listId(token)}/tasks`, taskFor(text));
   } catch (e) {
     if (e.status === 404) { // the list was deleted on the phone: recreate it once
       store.del("listId");
-      await tasksApi(token, "POST", `/lists/${await listId(token)}/tasks`, taskFor(text));
+      created = await tasksApi(token, "POST", `/lists/${await listId(token)}/tasks`, taskFor(text));
     } else {
       throw e;
     }
+  }
+  if (created && created.id) rememberSent(created.id, text, at);
+}
+
+// ------------------------------------------------------------------ sent list
+// Kept on this phone (id, text, time); the status comes from Google Tasks, where
+// the PC ticks a message off when it picks it up and writes what it found.
+const STATUS_MARK = "——— D-Day ———";
+
+function rememberSent(id, text, at) {
+  const sent = (store.get("sent") || []).filter((s) => s.id !== id);
+  sent.unshift({ id, text: text.slice(0, 2000), at });
+  store.set("sent", sent.slice(0, 50));
+}
+
+function ago(ms) {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+function sentCard(text, at, badge, badgeCls, detail) {
+  const card = el("div", "sent-card");
+  const top = el("div", "sent-top");
+  top.append(el("span", `badge ${badgeCls}`, badge), el("span", "muted small", at ? ago(at) : ""));
+  const msg = el("p", "sent-msg", text.length > 280 ? text.slice(0, 277) + "…" : text);
+  card.append(top, msg);
+  if (detail) card.append(el("pre", "sent-detail", detail));
+  return card;
+}
+
+function splitNotes(task) {
+  const notes = task.notes || "";
+  const i = notes.indexOf(STATUS_MARK);
+  const message = (i >= 0 ? notes.slice(0, i) : notes).trim() || (task.title || "").trim();
+  const status = i >= 0 ? notes.slice(i + STATUS_MARK.length).trim() : "";
+  return { message, status };
+}
+
+async function loadSent(interactive) {
+  show("v-sent");
+  const box = $("sent-list");
+  const local = store.get("sent") || [];
+  const pending = queue();
+  const sstatus = (t, k = "") => { $("sent-status").textContent = t; $("sent-status").className = `status ${k}`; };
+  const render = (tasks) => {
+    const byId = new Map((tasks || []).map((t) => [t.id, t]));
+    const rows = [];
+    for (const q of pending) rows.push({ at: q.at, card: sentCard(q.text, q.at, "Not sent yet (offline)", "wait") });
+    const seen = new Set();
+    const entries = [...local.map((s) => ({ ...s, task: byId.get(s.id) })),
+      ...(tasks || []).filter((t) => !local.some((s) => s.id === t.id)).map((t) => ({ id: t.id, task: t, at: Date.parse(t.updated) || 0 }))];
+    for (const e of entries) {
+      if (seen.has(e.id)) continue;
+      seen.add(e.id);
+      const t = e.task;
+      if (!t) {
+        rows.push({ at: e.at, card: sentCard(e.text, e.at, tasks ? "Removed from Google Tasks" : "Sent", "muted") });
+        continue;
+      }
+      const { message, status } = splitNotes(t);
+      const text = e.text || message;
+      if (t.status !== "completed") rows.push({ at: e.at, card: sentCard(text, e.at, "Waiting for PC", "wait") });
+      else if (!status) rows.push({ at: e.at, card: sentCard(text, e.at, "Received by PC", "ok") });
+      else {
+        const saved = status.startsWith("Saved");
+        const none = status.startsWith("No deadline") || status.startsWith("Dismissed");
+        rows.push({ at: e.at, card: sentCard(text, e.at, saved ? "Saved" : none ? "Nothing to add" : status.startsWith("Couldn't") ? "Problem" : "Read by PC",
+          saved ? "ok" : none ? "muted" : status.startsWith("Couldn't") ? "err" : "info", status) });
+      }
+    }
+    rows.sort((a, b) => b.at - a.at);
+    box.replaceChildren(...rows.map((r) => r.card));
+    if (!rows.length) box.replaceChildren(el("p", "muted", "Nothing sent from this phone yet."));
+  };
+
+  render(null);
+  if (!navigator.onLine) { sstatus("Offline: showing what this phone remembers."); return; }
+  try {
+    const token = await getToken(interactive);
+    if (!token) { sstatus("Tap Refresh to load the latest status (Google may ask you to confirm)."); return; }
+    sstatus("Loading…");
+    const data = await tasksApi(token, "GET",
+      `/lists/${await listId(token)}/tasks?showCompleted=true&showHidden=true&maxResults=50`);
+    render(data.items || []);
+    sstatus("");
+  } catch (e) {
+    sstatus(e.message, "err");
   }
 }
 
@@ -178,7 +277,7 @@ function showQueue() {
 async function flushQueue(token) {
   let items = queue();
   while (items.length) {
-    await addToTasks(token, items[0].text);
+    await addToTasks(token, items[0].text, items[0].at);
     items = items.slice(1);
     store.set("queue", items);
   }
@@ -317,6 +416,9 @@ function start() {
     setTimeout(() => show("v-compose"), 300);  // if the browser keeps the window open
   });
   $("another").addEventListener("click", () => { show("v-compose"); $("msg").focus(); });
+  $("open-sent").addEventListener("click", () => loadSent(false));
+  $("refresh-sent").addEventListener("click", () => loadSent(true));
+  $("back").addEventListener("click", () => show("v-compose"));
   $("signout").addEventListener("click", async () => {
     const t = cachedToken();
     store.del("token"); store.del("consented"); store.del("listId");
