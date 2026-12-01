@@ -8,14 +8,14 @@ MSG = "FMfcgzQXJWDsKmGcZbHbJcVrNnBkQKhT"
 def test_gmail_link_names_the_account_not_its_slot():
     link = sl.normalize({"url": f"https://mail.google.com/mail/u/1/#inbox/{MSG}",
                          "title": "Placement Drive - Acme - me@college.edu - College Mail"})
-    assert link == {"url": f"https://mail.google.com/mail/u/me@college.edu/#inbox/{MSG}",
+    assert link == {"url": f"https://mail.google.com/mail/?authuser=me@college.edu#inbox/{MSG}",
                     "title": "Placement Drive - Acme", "kind": "mail", "account": "me@college.edu"}
 
 
 def test_gmail_label_and_search_views_keep_their_path():
     link = sl.normalize({"url": f"https://mail.google.com/mail/u/0/#label/CDC/{MSG}?compose=new",
                          "title": "Test - me@college.edu - Gmail"})
-    assert link["url"] == f"https://mail.google.com/mail/u/me@college.edu/#label/CDC/{MSG}"
+    assert link["url"] == f"https://mail.google.com/mail/?authuser=me@college.edu#label/CDC/{MSG}"
 
 
 def test_gmail_without_account_in_title_keeps_slot():
@@ -26,7 +26,7 @@ def test_gmail_without_account_in_title_keeps_slot():
 
 def test_gmail_inbox_list_is_a_page_not_a_mail():
     link = sl.normalize({"url": "https://mail.google.com/mail/u/0/#inbox", "title": "Inbox (3) - me@x.com - Gmail"})
-    assert link["kind"] == "page" and link["url"] == "https://mail.google.com/mail/u/me@x.com/#inbox"
+    assert link["kind"] == "page" and link["url"] == "https://mail.google.com/mail/?authuser=me@x.com#inbox"
 
 
 def test_normalize_is_idempotent():
@@ -56,3 +56,9 @@ def test_describe():
     mail = sl.normalize({"url": f"https://mail.google.com/mail/u/1/#inbox/{MSG}", "title": "Hi - me@x.com - Gmail"})
     assert sl.describe(mail).startswith("Source email (opens in me@x.com): https://mail.google.com/")
     assert sl.describe(sl.normalize({"url": "https://a.com/x"})) == "Source page: https://a.com/x"
+
+
+def test_old_account_path_links_are_repaired():
+    link = sl.normalize({"url": f"https://mail.google.com/mail/u/me@x.com/#starred/{MSG}", "title": "Hi"})
+    assert link["url"] == f"https://mail.google.com/mail/?authuser=me@x.com#starred/{MSG}"
+    assert link["account"] == "me@x.com" and link["title"] == "Hi"

@@ -5,7 +5,10 @@ and title. This module validates them and, for Gmail, rewrites the link so it
 names the *account* instead of its position in the browser:
 
     https://mail.google.com/mail/u/1/#inbox/FMfcg...      (2nd signed-in account)
- -> https://mail.google.com/mail/u/me@college.edu/#inbox/FMfcg...
+ -> https://mail.google.com/mail/?authuser=me@college.edu#inbox/FMfcg...
+
+(Gmail answers /mail/u/<email>/ with a 404; ?authuser=<email> is the
+supported way to pick an account, and the #fragment survives its redirect.)
 
 so a mail from a student account opens in that account even when the event
 lives in a personal calendar, whatever order the accounts are signed in.
@@ -49,13 +52,19 @@ def _gmail(parsed: urllib.parse.SplitResult, title: str) -> Optional[Dict[str, A
         return None
     current = urllib.parse.unquote(m.group(1) or "0")
     subject, account = _split_gmail_title(title)
+    authuser = urllib.parse.parse_qs(parsed.query).get("authuser", [""])[0]
+    if not account and _EMAIL_RE.fullmatch(authuser):
+        account = authuser  # already account-specific (re-sent or stored link)
     if not account and _EMAIL_RE.fullmatch(current):
-        account = current  # already account-specific (e.g. re-sent by the client)
+        account = current  # older /mail/u/<email>/ links, which Gmail now rejects
     fragment = parsed.fragment.split("?", 1)[0]  # drop "?compose=..." etc.
     segment = fragment.rsplit("/", 1)[-1] if "/" in fragment else ""
     has_message = bool(re.fullmatch(r"[A-Za-z0-9]{16,}", segment))
-    who = urllib.parse.quote(account, safe="@") if account else urllib.parse.quote(current, safe="")
-    url = f"https://mail.google.com/mail/u/{who}/" + (f"#{fragment}" if fragment else "")
+    tail = f"#{fragment}" if fragment else ""
+    if account:
+        url = f"https://mail.google.com/mail/?authuser={urllib.parse.quote(account, safe='@')}{tail}"
+    else:
+        url = f"https://mail.google.com/mail/u/{urllib.parse.quote(current, safe='')}/{tail}"
     return {
         "url": url,
         "title": subject or ("Gmail" if not has_message else "Email"),

@@ -18,6 +18,7 @@ import calendar_client
 from gtasks_source import GoogleTasksSource
 import inbox as inbox_mod
 import pipeline
+import source_link
 from settings_store import SettingsStore
 from telegram_bot import TelegramBot, TelegramError
 from token_store import TokenStore
@@ -166,6 +167,9 @@ def register(app: Flask, services: Services, calendar, error: Callable, ledger_p
         except (OSError, ValueError):
             entries = []
         entries.sort(key=lambda e: e.get("created_at", 0), reverse=True)
+        for e in entries:
+            if e.get("source"):  # repairs links saved in older formats
+                e["source"] = source_link.normalize(e["source"])
         return jsonify({"ok": True, "events": entries[:100]})
 
     # ---------------------------------------------------------------- settings
