@@ -77,7 +77,9 @@ _ABBREV_END = re.compile(r"(?:^|\s)(?:dr|mr|mrs|ms|prof|sr|jr|st|no|vs|etc|e\.g|
 
 def sentence_spans(text: str) -> List[Tuple[int, int]]:
     spans, start = [], 0
-    for m in re.finditer(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'])|\n+|;\s+|\s+\d\)\s+", text):
+    # Chat messages often start a sentence in lowercase ("dont be late. also pay..."), so a
+    # full stop after a word of 2+ letters ends a sentence too; abbreviations are re-joined below.
+    for m in re.finditer(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'])|(?<=[A-Za-z]{2}[.!?])\s+(?=[a-z])|\n+|;\s+|\s+\d\)\s+", text):
         if m.start() > start:
             spans.append((start, m.start()))
         start = m.end()

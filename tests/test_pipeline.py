@@ -177,6 +177,22 @@ def test_item_takes_date_from_its_own_sentence():
     assert (t["due_date"], t["due_time"]) == ("2026-11-20", "17:00")
 
 
+def test_undated_item_takes_date_from_lowercase_chat_sentence():
+    # The model gave no date; "also pay..." starts a new (lowercase) sentence with one date in it.
+    text = "guys project review moved to thu 4pm, dont be late. also pay hostel fees before 30th"
+    out = run_at([item(type="EVENT", action="Project review", date_text="thu", time_text="4pm"),
+                  item(action="Pay hostel fees")], text)
+    fees = next(t for t in out["tasks"] if "hostel" in t["title"].lower())
+    assert fees["due_date"] == "2026-11-30"
+
+
+def test_sentences_split_before_lowercase_but_not_after_abbreviations():
+    import signals
+    split = lambda t: [t[a:b] for a, b in signals.sentence_spans(t)]
+    assert split("dont be late. also pay fees") == ["dont be late.", "also pay fees"]
+    assert len(split("meet Dr. rao at 5 p.m. tomorrow, bring notes etc. and laptop")) == 1
+
+
 def test_fallback_recovers_missed_item_unselected():
     text = ("Infosys drive: Online test on 24/11 at 9 AM. "
             "Eligible students must register on the portal by tomorrow 5 PM.")
