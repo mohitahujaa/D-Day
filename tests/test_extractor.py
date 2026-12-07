@@ -54,6 +54,17 @@ def test_parse_invalid(raw):
 
 
 # ------------------------------------------------------------ normalisation
+def test_normalize_compact_format():
+    items, _ = normalize_items({"items": [
+        {"title": "Pay hostel fees", "kind": "task", "area": "college", "date_text": "before 30th", "for": "yes"},
+        {"title": "Pay library fine", "kind": "task", "area": "college", "for": "yes"},
+        {"title": "OS quiz", "kind": "exam", "area": "college", "place": "Room 12", "for": "maybe"},
+    ]})
+    assert [(i["type"], i["category"], i["applicability"]) for i in items] == [
+        ("DEADLINE", "reminder", "explicit"), ("TASK", "reminder", "explicit"), ("EVENT", "exam", "potential")]
+    assert items[2]["location"] == "Room 12" and items[1]["date_text"] is None
+
+
 def test_normalize_repairs_and_drops():
     items, warnings = normalize_items({"tasks": [
         {"title": "Lab report", "type": "deadline", "date": "tomorrow", "time": None},

@@ -30,19 +30,26 @@ ALLOWED_TYPES = {"DEADLINE", "EVENT", "TASK"}
 ALLOWED_APPLICABILITY = {"explicit", "potential", "unclear"}
 ALLOWED_CATEGORIES = {"deadline", "exam", "meeting", "assignment", "reminder", "other"}
 ALLOWED_AREAS = {"job", "work", "college", "personal"}
+# The model answers in a compact format (fewer tokens to write: ~45 instead of ~65 per
+# message, a third faster on a CPU, which matters most on phones). Each "kind" maps to
+# the internal type and category; "for" maps to applicability.
+KINDS = {
+    "exam": ("EVENT", "exam"), "meeting": ("EVENT", "meeting"), "event": ("EVENT", "other"),
+    "assignment": ("DEADLINE", "assignment"), "deadline": ("DEADLINE", "deadline"),
+    "task": ("TASK", "reminder"),
+}
+FOR_VALUES = {"yes": "explicit", "maybe": "potential"}
 
 SYSTEM_PROMPT = """You turn a message into calendar items for the person reading it.
 
-Return JSON: {"items": [...]}. Each item has:
+Return JSON: {"items": [...]}. Each item has these fields; leave out date_text, time_text and place when the message has none:
 - title: short and SPECIFIC, starting with a verb when it is a task (e.g. "Submit DBMS assignment", "Pay hostel fees"); for events name the event and subject (e.g. "OS lab exam", "Project review meeting"). Always include the name of the job, role, company, course or subject; never a generic title like "Apply for position", "Submit assignment" or "Attend exam". Use "Apply for" only when the message asks the reader to apply; for a test, interview or round, name that (e.g. "Complete Round 2 online test - Acme"). Max 10 words. No dates in the title.
-- type: DEADLINE (must be done by a time) | EVENT (happens at a time; attend it) | TASK (to do, no date given)
-- category: assignment (coursework to submit) | exam | meeting | deadline (applications, registrations, payments, forms) | reminder | other
-- date_text: the date words COPIED from the message, keeping words like "next", "this", "by" (e.g. "next Monday", "24/11", "tomorrow", "within 3 days"), or a relation like "before the viva", or null
-- time_text: the time words COPIED from the message (e.g. "11:59 PM", "10 AM to 1 PM", "6"), or null
-- location: room, hall, venue or meeting link copied from the message, or null
-- details: one short useful line (subject, what to bring, how to submit), or null
-- area: job (internships, job applications, placement drives, hiring tests, interviews, offers) | work (tasks and meetings for a current job, client or team) | college (classes, assignments, exams, college notices, fees, viva) | personal (bills, appointments, family, errands, anything else)
-- applicability: explicit (the reader is asked or expected to do/attend it) | potential (optional opportunity or general notice) | unclear
+- date_text: the date words COPIED from the message, keeping words like "next", "this", "by" (e.g. "next Monday", "24/11", "tomorrow", "within 3 days"), or a relation like "before the viva"
+- time_text: the time words COPIED from the message (e.g. "11:59 PM", "10 AM to 1 PM", "6")
+- place: room, hall, venue or meeting link copied from the message
+- kind: exam | meeting | event (other things to attend) | assignment (coursework to submit) | deadline (applications, registrations, payments, fees, forms: things due by a date) | task (anything else to do)
+- area: job (internships, job applications, placement drives, hiring tests, interviews, offers) | work (current job, client or team) | college (classes, assignments, exams, college notices, fees, viva) | personal (bills, appointments, family, errands, anything else)
+- for: yes (the reader is asked or expected to do/attend it) | maybe (optional opportunity, general notice, or unclear)
 
 Messages may be casual or in Hinglish (Hindi written in English letters): "ko" = on, "h"/"hai" = is, "ka"/"ki"/"ke" = of, "tak" = by/until, "kal" = tomorrow, "parso" = day after tomorrow. The subject often comes at the end ("practical h dwdm ka" = "DWDM practical"). Always put the subject or course code in the title, in capitals (DBMS, DWDM, OS), and expand short forms ("ext" = external, "int" = internal).
 
@@ -60,7 +67,7 @@ Understand the intent:
 
 Example 1
 MESSAGE: The OS quiz scheduled for Friday is postponed to next Tuesday 9 AM in Room 12. Also pay the library fine.
-JSON: {"items":[{"title":"OS quiz","type":"EVENT","category":"exam","area":"college","date_text":"next Tuesday","time_text":"9 AM","location":"Room 12","details":"Postponed from Friday","applicability":"explicit"},{"title":"Pay library fine","type":"TASK","category":"reminder","area":"college","date_text":null,"time_text":null,"location":null,"details":null,"applicability":"explicit"}]}
+JSON: {"items":[{"title":"OS quiz","kind":"exam","area":"college","date_text":"next Tuesday","time_text":"9 AM","place":"Room 12","for":"yes"},{"title":"Pay library fine","kind":"task","area":"college","for":"yes"}]}
 
 Example 2
 MESSAGE: Your order was delivered yesterday. Get 20% off your next purchase till Sunday!
@@ -68,19 +75,19 @@ JSON: {"items":[]}
 
 Example 3
 MESSAGE: DATA ANALYST INTERN\nAcme Corp\nSTART DATE\n10-Jan-2027\nLOCATION\nPune\nLAST DATE TO APPLY\n05-Dec-2026
-JSON: {"items":[{"title":"Apply for Data Analyst Intern at Acme Corp","type":"DEADLINE","category":"deadline","area":"job","date_text":"05-Dec-2026","time_text":null,"location":null,"details":"Internship in Pune, starts 10-Jan-2027","applicability":"potential"}]}
+JSON: {"items":[{"title":"Apply for Data Analyst Intern at Acme Corp","kind":"deadline","area":"job","date_text":"05-Dec-2026","for":"maybe"}]}
 
 Example 4
 MESSAGE: bhai parso 2 baje int viva h ml ka, aur dsa assignment monday tak
-JSON: {"items":[{"title":"ML internal viva","type":"EVENT","category":"exam","area":"college","date_text":"parso","time_text":"2 baje","location":null,"details":null,"applicability":"explicit"},{"title":"Submit DSA assignment","type":"DEADLINE","category":"assignment","area":"college","date_text":"monday","time_text":null,"location":null,"details":null,"applicability":"explicit"}]}
+JSON: {"items":[{"title":"ML internal viva","kind":"exam","area":"college","date_text":"parso","time_text":"2 baje","for":"yes"},{"title":"Submit DSA assignment","kind":"assignment","area":"college","date_text":"monday","for":"yes"}]}
 
 Example 5
 MESSAGE: Your application for the Backend Intern role at Nimbus Labs has moved forward. As the next step, build a small REST API, test it, and share the GitHub link with us. Please submit it by 12 December.
-JSON: {"items":[{"title":"Submit REST API take-home task - Nimbus Labs","type":"DEADLINE","category":"deadline","area":"job","date_text":"12 December","time_text":null,"location":null,"details":"Share the GitHub link","applicability":"explicit"}]}
+JSON: {"items":[{"title":"Submit REST API take-home task - Nimbus Labs","kind":"deadline","area":"job","date_text":"12 December","for":"yes"}]}
 
 Example 6
 MESSAGE: Hi Riya, the project demo is on 3rd Dec at 2:30 pm. Before the demo, upload the code to GitHub. Applications for the AI club close 30 Nov.
-JSON: {"items":[{"title":"Project demo","type":"EVENT","category":"meeting","area":"college","date_text":"3rd Dec","time_text":"2:30 pm","location":null,"details":null,"applicability":"explicit"},{"title":"Upload code to GitHub","type":"DEADLINE","category":"assignment","area":"college","date_text":"before the demo","time_text":null,"location":null,"details":"Before the project demo","applicability":"explicit"},{"title":"Apply to AI club","type":"DEADLINE","category":"deadline","area":"college","date_text":"30 Nov","time_text":null,"location":null,"details":null,"applicability":"potential"}]}
+JSON: {"items":[{"title":"Project demo","kind":"meeting","area":"college","date_text":"3rd Dec","time_text":"2:30 pm","for":"yes"},{"title":"Upload code to GitHub","kind":"assignment","area":"college","date_text":"before the demo","for":"yes"},{"title":"Apply to AI club","kind":"deadline","area":"college","date_text":"30 Nov","for":"maybe"}]}
 """
 
 # JSON schema for Ollama structured outputs (Ollama >= 0.5). Falls back to
@@ -94,16 +101,14 @@ OUTPUT_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "title": {"type": "string"},
-                    "type": {"type": "string", "enum": sorted(ALLOWED_TYPES)},
-                    "category": {"type": "string", "enum": sorted(ALLOWED_CATEGORIES)},
+                    "kind": {"type": "string", "enum": sorted(KINDS)},
                     "area": {"type": "string", "enum": sorted(ALLOWED_AREAS)},
-                    "date_text": {"type": ["string", "null"]},
-                    "time_text": {"type": ["string", "null"]},
-                    "location": {"type": ["string", "null"]},
-                    "details": {"type": ["string", "null"]},
-                    "applicability": {"type": "string", "enum": sorted(ALLOWED_APPLICABILITY)},
+                    "date_text": {"type": "string"},
+                    "time_text": {"type": "string"},
+                    "place": {"type": "string"},
+                    "for": {"type": "string", "enum": sorted(FOR_VALUES)},
                 },
-                "required": ["title", "type", "category", "area", "date_text", "time_text", "location", "applicability"],
+                "required": ["title", "kind", "area", "for"],
             },
         }
     },
@@ -314,7 +319,7 @@ def validate_result(result: dict):
 
 _KEY_ALIASES = {
     "action": ("action", "title", "task", "name", "summary", "description_short"),
-    "type": ("type", "kind", "item_type"),
+    "type": ("type", "item_type"),
     "category": ("category", "event_type"),
     "details": ("details", "description", "context", "notes"),
     "date_text": ("date_text", "date", "due_date", "when"),
@@ -379,14 +384,24 @@ def normalize_items(result: Any) -> Tuple[List[Dict[str, Any]], List[str]]:
         if not action:
             warnings.append(f"Ignored item {i}: no title.")
             continue
+        date_text = _as_text(_first(raw, _KEY_ALIASES["date_text"]), 100)
+        kind = str(_first(raw, ("kind",)) or "").lower().strip()
         typ = str(_first(raw, _KEY_ALIASES["type"]) or "").upper().strip()
+        cat = str(_first(raw, _KEY_ALIASES["category"]) or "").lower().strip()
+        if kind in KINDS and typ not in ALLOWED_TYPES:
+            typ, cat = KINDS[kind]
+            if typ == "TASK" and date_text:
+                typ = "DEADLINE"  # something to do by a date
+        elif not typ and kind:
+            typ = kind.upper()
         if typ not in ALLOWED_TYPES:
             typ = {"ASSIGNMENT": "DEADLINE", "EXAM": "EVENT", "MEETING": "EVENT",
                    "REMINDER": "TASK"}.get(typ, "TASK")
-        cat = str(_first(raw, _KEY_ALIASES["category"]) or "").lower().strip()
         if cat not in ALLOWED_CATEGORIES:
             cat = None
         appl = str(_first(raw, _KEY_ALIASES["applicability"]) or "").lower().strip()
+        if not appl:
+            appl = FOR_VALUES.get(str(_first(raw, ("for",)) or "").lower().strip(), "unclear")
         if appl not in ALLOWED_APPLICABILITY:
             appl = "unclear"
         items.append({
@@ -394,7 +409,7 @@ def normalize_items(result: Any) -> Tuple[List[Dict[str, Any]], List[str]]:
             "category": cat,
             "action": action,
             "details": _as_text(_first(raw, _KEY_ALIASES["details"]), 1000),
-            "date_text": _as_text(_first(raw, _KEY_ALIASES["date_text"]), 100),
+            "date_text": date_text,
             "time_text": _as_text(_first(raw, _KEY_ALIASES["time_text"]), 60),
             "source_text": _as_text(_first(raw, _KEY_ALIASES["source_text"]), 600),
             "location": _as_text(_first(raw, _KEY_ALIASES["location"]), 200),
