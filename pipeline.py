@@ -1000,6 +1000,17 @@ def _call_extract(extract_fn, text: str, context: Dict[str, Any]) -> Dict[str, A
     return fn(text, context=context) if accepts else fn(text)
 
 
+# Titles of the worked examples in the model's instructions. A small model sometimes
+# copies one into its answer for an unrelated message.
+_EXAMPLE_TITLES = {_norm(t) for t in re.findall(r'"title":"([^"]+)"', extractor.SYSTEM_PROMPT)}
+
+
+def _invented(item: Dict[str, Any], an: Analysis) -> bool:
+    """An item copied from the prompt's examples: its title is an example title and no
+    word of it is in the message. Items the model words itself are never dropped."""
+    return _norm(item.get("action") or "") in _EXAMPLE_TITLES and an.sentence_for(item) is None
+
+
 def extract_tasks(
     text: str,
     reference_datetime: Optional[datetime] = None,
@@ -1034,7 +1045,8 @@ def extract_tasks(
                "sent": an.sent_at.strftime("%a %d %b %Y, %H:%M") if an.sent_at else None}
     raw = _call_extract(extract_fn, text, context)
 
-    tasks = [build_task(it, an, timezone, untimed_deadline, auto_resolve) for it in raw["items"]]
+    items = [it for it in raw["items"] if not _invented(it, an)]
+    tasks = [build_task(it, an, timezone, untimed_deadline, auto_resolve) for it in items]
     tasks.extend(_fallback_items(tasks, an))
     tasks.extend(_relation_items(tasks, an))
     _link_relations(tasks, an)

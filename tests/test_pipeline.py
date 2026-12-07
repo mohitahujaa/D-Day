@@ -186,6 +186,26 @@ def test_undated_item_takes_date_from_lowercase_chat_sentence():
     assert fees["due_date"] == "2026-11-30"
 
 
+def test_item_copied_from_prompt_examples_is_dropped():
+    # Example titles from the model's instructions, with none of their words in the message.
+    text = "Flash sale! 50% off on all courses until midnight tonight. Use code LEARN50."
+    out = run_at([item(action="Submit DSA assignment", date_text="monday"),
+                  item(action="Apply to AI club", date_text="30 Nov"),
+                  item(type="EVENT", action="Project demo")], text)
+    assert out["tasks"] == []
+
+
+def test_item_worded_by_the_model_is_kept_even_without_shared_words():
+    out = run_at([item(type="EVENT", action="Attend placement drive")], "Infosys is visiting campus.")
+    assert len(out["tasks"]) == 1
+
+
+def test_example_title_is_kept_when_the_message_has_it():
+    out = run_at([item(type="EVENT", action="Project demo", date_text="Friday")],
+                 "The project demo is on Friday.")
+    assert len(out["tasks"]) == 1 and out["tasks"][0]["due_date"]
+
+
 def test_sentences_split_before_lowercase_but_not_after_abbreviations():
     import signals
     split = lambda t: [t[a:b] for a, b in signals.sentence_spans(t)]
