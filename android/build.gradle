@@ -1,0 +1,104 @@
+// D-Day Android app.  Build:  android\gradlew.bat assembleRelease
+// Output: android/build/outputs/apk/release/dday-release.apk
+//
+// The Google OAuth client (the same Desktop client the PC uses) is copied from
+// credentials/client_secret.json into the APK at build time; it is never committed.
+// The signing key lives in %LOCALAPPDATA%\D-Day\android-signing.keystore (created on
+// first build), so each new build installs over the previous one.
+
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+plugins {
+    id "com.android.application" version "8.7.3"
+}
+
+def localData = System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home")
+def keystore = file("${localData}/D-Day/android-signing.keystore")
+def generatedAssets = layout.buildDirectory.dir("generated/oauth-assets")
+
+android {
+    namespace "com.dday.capture"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.dday.capture"
+        minSdk 26
+        targetSdk 35
+        versionCode 3
+        versionName "0.1.2"
+    }
+
+    // Keep the existing folder layout (no app/ module).
+    sourceSets {
+        main {
+            manifest.srcFile "AndroidManifest.xml"
+            java.srcDirs = ["src"]
+            res.srcDirs = ["res"]
+            assets.srcDirs = [generatedAssets]
+        }
+    }
+
+    signingConfigs {
+        local {
+            storeFile keystore
+            storePassword "dday-local"
+            keyAlias "dday"
+            keyPassword "dday-local"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.local
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+
+base {
+    archivesName = "dday"
+}
+
+// oauth.json for the app, from the PC's Desktop OAuth client.
+def writeOAuthAsset = tasks.register("writeOAuthAsset") {
+    def secrets = rootProject.file("../credentials/client_secret.json")
+    def out = generatedAssets.map { it.file("oauth.json") }
+    inputs.file(secrets).optional()
+    outputs.file(out)
+    doLast {
+        if (!secrets.isFile()) {
+            throw new GradleException("credentials/client_secret.json not found (the Desktop OAuth client the PC uses).")
+        }
+        def installed = new JsonSlurper().parse(secrets).installed
+        if (!installed) {
+            throw new GradleException("client_secret.json must be a Desktop (installed) OAuth client.")
+        }
+        def f = out.get().asFile
+        f.parentFile.mkdirs()
+        f.text = JsonOutput.toJson([client_id: installed.client_id, client_secret: installed.client_secret])
+    }
+}
+
+// The signing key, created once per machine.
+def createKeystore = tasks.register("createKeystore") {
+    onlyIf { !keystore.isFile() }
+    doLast {
+        keystore.parentFile.mkdirs()
+        def keytool = new File(System.getProperty("java.home"), "bin/keytool").path
+        providers.exec {
+            commandLine keytool, "-genkeypair", "-keystore", keystore.path, "-alias", "dday",
+                    "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
+                    "-storepass", "dday-local", "-keypass", "dday-local", "-dname", "CN=D-Day personal build"
+        }.result.get()
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn writeOAuthAsset, createKeystore
+}

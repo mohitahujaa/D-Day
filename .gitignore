@@ -33,3 +33,7 @@ Thumbs.db
 
 # ---- Android build output (contains the OAuth client copied at build time)
 android/build/
+
+# ---- Android Gradle (per-machine files)
+android/.gradle/
+android/local.properties
